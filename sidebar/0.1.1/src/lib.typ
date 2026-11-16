@@ -25,7 +25,13 @@
 // Read from `sys.inputs` rather than taken as a `ctx:` parameter, because it is
 // spine-wide data rather than anything about the calling file — the same
 // feature-detect pattern `@rheo/rookery` and `@rheo/blogfeed` use.
-#let _rheo-ctx() = sys.inputs.at("rheo-context", default: (:))
+// Two sources: rheo's spine store (`rheo-spine`, holding `spine` and
+// `spine-flat`) when rheo provides one, else `rheo-context` for older rheo.
+#let _rheo-ctx() = {
+  let c = sys.inputs.at("rheo-context", default: (:))
+  let s = sys.inputs.at("rheo-spine", default: none)
+  if s == none { c } else { (..c, spine: s.get("spine"), spine-flat: s.get("spine-flat")) }
+}
 
 // A handle's output path, measured FROM THE SITE ROOT.
 //

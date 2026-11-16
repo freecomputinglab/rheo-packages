@@ -29,7 +29,13 @@
 /// binds the `rheo-context()` function inside each vertebra's scope but not
 /// inside imported packages; the same data is on `sys.inputs`, which is reachable
 /// everywhere. Falls back to an empty spine when built without rheo.
-#let rheo-context() = sys.inputs.at("rheo-context", default: (spine-flat: ()))
+/// Two sources: rheo's spine store (`rheo-spine`, holding `spine` and
+/// `spine-flat`) when rheo provides one, else `rheo-context` for older rheo.
+#let rheo-context() = {
+  let c = sys.inputs.at("rheo-context", default: (spine-flat: ()))
+  let s = sys.inputs.at("rheo-spine", default: none)
+  if s == none { c } else { (..c, spine: s.get("spine"), spine-flat: s.get("spine-flat")) }
+}
 
 /// Every dated spine vertebra, newest first. Undated pages (the index, chrome)
 /// are dropped.

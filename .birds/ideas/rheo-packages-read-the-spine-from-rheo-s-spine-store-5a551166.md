@@ -6,7 +6,7 @@ priority: 3
 labels:
 - spine-store
 deps: []
-closed: false
+closed: true
 ---
 Makes every `@rheo` package that reads the spine off `sys.inputs` read it from rheo's spine store (`sys.inputs.rheo-spine`, a value with `.get("spine")` and `.get("spine-flat")`) when that store is present, and fall back to today's `sys.inputs.rheo-context` when it is not. A package edited this way works on the current rheo and on the rheo that moves the spine off `rheo-context`, so this must land and be released before that rheo does.
 

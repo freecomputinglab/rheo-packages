@@ -2,7 +2,13 @@
 // Read from `sys.inputs` rather than taken as a `ctx:` parameter, because it is
 // spine-wide data rather than anything about the calling file — the same
 // feature-detect pattern `@rheo/blogfeed` and `@rheo/sidebar` use.
-#let context-of() = sys.inputs.at("rheo-context", default: (spine: (), spine-flat: ()))
+// Two sources: rheo's spine store (`rheo-spine`, holding `spine` and
+// `spine-flat`) when rheo provides one, else `rheo-context` for older rheo.
+#let context-of() = {
+  let c = sys.inputs.at("rheo-context", default: (spine: (), spine-flat: ()))
+  let s = sys.inputs.at("rheo-spine", default: none)
+  if s == none { c } else { (..c, spine: s.get("spine"), spine-flat: s.get("spine-flat")) }
+}
 
 // The spine tree, or an empty one where there is no rheo.
 #let spine() = context-of().at("spine", default: ())
