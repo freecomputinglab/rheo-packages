@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-cut-contents-panel-0-2-0-cbaf2b70
-closed: false
+closed: true
+closed-at: 2026-12-04T14:43:23+01:00
 ---
 Touches: contents-panel/0.2.0/src/lib.typ, contents-panel/0.2.0/src/panel.typ, contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/src/contents.js, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/content/entries.typ, contents-panel/0.2.0/demo/rheo/content/entries-target.typ, contents-panel/0.2.0/demo/rheo/check.sh
 

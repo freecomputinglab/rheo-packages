@@ -34,7 +34,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -59,8 +59,11 @@ def read(page):
     return open(path).read()
 
 
-LINK = r'<a[^>]*class="([^"]*\brheo-contents-link\b[^"]*)"[^>]*href="#([^"]+)"'
-LEVEL = r'<a[^>]*\brheo-contents-link\b[^>]*data-level="([0-9]+)"'
+# A row is `li.rheo-contents-item > span.rheo-contents-link > a`; `LINK` yields
+# (the item's data-level, the fragment id) for same-page rows, `LEVEL` the
+# data-level of every row.
+LINK = r'<li class="rheo-contents-item" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link"><a href="#([^"]+)"'
+LEVEL = r'<li class="rheo-contents-item" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link">'
 LABEL = r'<span class="rheo-contents-label">([^<]*)</span>'
 NUM = r'<span class="rheo-contents-num">([^<]*)</span>'
 ANCHOR = r'<div class="rheo-contents-anchor"[^>]*id="([^"]+)"'
@@ -194,9 +197,9 @@ for name, p in pages.items():
 #     fails here, because it would have reversed the labels too.
 if "side.html" in pages:
     p = pages["side.html"]
-    if not any("rheo-contents-sub" in c for c, _ in p["links"]):
-        fail("side.html: no subsection row — the list's own geometry was lost")
-    if p["nums"] != ["1", "1.1", "1.2", "1.3", "1.4"]:
+    if not any(int(c) > 1 for c, _ in p["links"]) or "rheo-contents-children" not in p["html"]:
+        fail("side.html: no nested row — the list's own geometry was lost")
+    if p["nums"] != ["1", "1.1", "1.2", "1.2.1", "1.3"]:
         fail(f"side.html: numbering differs from a default page's: {p['nums']}")
 
 # 6c. THE FRAME WITHOUT THE LIST. `frame.typ` calls `frame` and never
@@ -244,7 +247,7 @@ if wrh is not None:
         wrh,
     ):
         fail("wrapped.html: the aside is not a direct, wrapped child of .demo-wrap")
-    if not re.search(r'<a[^>]*\brheo-contents-link\b', wrh):
+    if not re.search(r'<span class="rheo-contents-link"><a', wrh):
         fail("wrapped.html: no contents links rendered")
 
 # 6g. NO OTHER PAGE IS WRAPPED. `data-rheo-panel-wrapped` must appear only
@@ -256,31 +259,28 @@ for _name, _h in [(n, p["html"]) for n, p in pages.items()] + (
     if "data-rheo-panel-wrapped" in _h:
         fail(f"{_name}: carries data-rheo-panel-wrapped without wrap:")
 
-# 6b. DEEP LEVELS ARE FLATTENED, NOT DROPPED. `nested.html` uses three heading
-#     depths. Keeping only the two shallowest silently omitted every `===`,
-#     leaving those sections unreachable from the box with no error anywhere.
-#     All eight entries must be listed; the third level must render as
-#     SUBSECTION rows (two drawn rungs, not three); and `data-level` must carry
-#     the entry's REAL depth, since the script's progress geometry needs to
-#     know a `===` is inside its `==` even though both draw the same.
+# 6b. DEEP LEVELS ARE TREE LEVELS. `nested.html` uses three heading depths.
+#     Dropping the third silently omitted every `===`, leaving those sections
+#     unreachable from the box with no error anywhere. All eight entries must
+#     be listed, each depth must be a real nested level, and `data-level` must
+#     carry that depth, since the script's progress geometry needs to know a
+#     `===` is inside its `==`.
 if "nested.html" in pages:
     p = pages["nested.html"]
     if len(p["links"]) != 8:
         fail(f"nested.html: expected all 8 entries, got {len(p['links'])} — a level was dropped")
     if sorted(set(p["levels"])) != ["1", "2", "3"]:
         fail(f"nested.html: data-level should carry real depths 1/2/3, got {sorted(set(p['levels']))}")
-    classes = dict((t, c) for c, t in p["links"])
-    third = [t for (c, t), d in zip(p["links"], p["levels"]) if d == "3"]
-    if not third:
-        fail("nested.html: no depth-3 entry survived")
-    for t in third:
-        if "rheo-contents-sub" not in classes[t]:
-            fail(f"nested.html: depth-3 entry {t} is not drawn as a subsection row")
-    # Flattened, so a `===` numbers as a sibling of the `==` above it: two
-    # number components, never three.
-    if any(n.count(".") > 1 for n in p["nums"]):
-        fail(f"nested.html: numbering went three deep — only two rungs are drawn: {p['nums']}")
-    if p["nums"] != ["1", "1.1", "1.2", "1.3", "1.4", "2", "2.1", "2.2"]:
+    if p["levels"] != ["1", "2", "3", "3", "2", "1", "2", "3"]:
+        fail(f"nested.html: unexpected data-level sequence {p['levels']}")
+    # A depth-3 item sits in a children list inside a children list.
+    if not re.search(
+        r'<ol class="rheo-contents-children">(?:(?!</ol>).)*?<ol class="rheo-contents-children">'
+        r'<li class="rheo-contents-item" data-level="3"',
+        p["html"],
+    ):
+        fail("nested.html: a depth-3 entry is not in a list nested two deep")
+    if p["nums"] != ["1", "1.1", "1.1.1", "1.1.2", "1.2", "2", "2.1", "2.1.1"]:
         fail(f"nested.html: unexpected numbering {p['nums']}")
 
 # 6c. THE ROOKERY THEME CLASS IS MODE-SPECIFIC. `.rheo-contents-rookery` maps
@@ -310,8 +310,8 @@ if "index.html" in pages:
     p = pages["index.html"]
     if "1.1" not in p["nums"]:
         fail(f"index.html: no nested numbering, so no subsection was drawn: {p['nums']}")
-    if not re.search(r'class="[^"]*rheo-contents-sub', p["html"]):
-        fail("index.html: no rheo-contents-sub row — the second level is not being indented")
+    if not re.search(r'<ol class="rheo-contents-children"><li class="rheo-contents-item" data-level="2"', p["html"]):
+        fail("index.html: no nested children list — the second level is not being nested")
     notes = [t for _, t in p["links"] if re.fullmatch(r"notes(-\d+)?", t)]
     if sorted(notes) != ["notes", "notes-2"]:
         fail(f"index.html: the two identical 'Notes' headings did not dedup to notes/notes-2: {notes}")
@@ -332,8 +332,8 @@ if "sections.html" in pages:
         fail("sections.html: a real heading was listed even though separator: was set")
     # Figures carry neither `depth` nor `level`, so the list is flat. A
     # subsection row here means entry-depth invented a hierarchy.
-    if "rheo-contents-sub" in p["html"]:
-        fail("sections.html: flat entries were rendered as subsections")
+    if "rheo-contents-children" in p["html"]:
+        fail("sections.html: flat entries were rendered as nested children")
     if p["nums"] != ["1", "2", "3"]:
         fail(f"sections.html: flat entries should number 1,2,3 — got {p['nums']}")
 
@@ -344,6 +344,37 @@ if "numbers.html" in pages:
     p = pages["numbers.html"]
     if p["nums"] != ["7", "7.1"]:
         fail(f"numbers.html: rows should carry the caller's numbers 7, 7.1 — got {p['nums']}")
+
+# 9c. `entries:` ON entries.html. The rows are supplied, not queried: "One a"
+#     nests under "One", "Deep" said depth 4 and must sit exactly one level
+#     below "Alpha elsewhere", that row's label target resolves across pages to
+#     `entries-target.html#<id>`, and no anchor is emitted since the targets
+#     already exist.
+eh = read("entries.html")
+if eh is not None:
+    if not re.search(
+        r'<li class="rheo-contents-item" data-level="1"><span class="rheo-contents-link"><a href="#one">'
+        r'(?:(?!</li>).)*</a></span><ol class="rheo-contents-children">'
+        r'<li class="rheo-contents-item" data-level="2">(?:(?!</li>).)*One a',
+        eh,
+    ):
+        fail("entries.html: 'One a' is not in a rheo-contents-children list under 'One'")
+    if not re.search(r'<li class="rheo-contents-item" data-level="2"><span class="rheo-contents-link"><a href="#deep">', eh):
+        fail("entries.html: 'Deep' is not at data-level 2")
+    if not re.search(
+        r'<ol class="rheo-contents-children"><li class="rheo-contents-item" data-level="2">'
+        r'<span class="rheo-contents-link"><a href="#deep">',
+        eh,
+    ) or not re.search(r'Alpha elsewhere</span></a></span><ol class="rheo-contents-children"><li[^>]*data-level="2"><span class="rheo-contents-link"><a href="#deep"', eh):
+        fail("entries.html: 'Deep' is not nested under 'Alpha elsewhere'")
+    if not re.search(r'<a href="entries-target\.html#[^"]+"><span class="rheo-contents-num">2</span><span class="rheo-contents-label">Alpha elsewhere', eh):
+        fail("entries.html: 'Alpha elsewhere' does not link to entries-target.html#<id>")
+    if "rheo-contents-anchor" in eh:
+        fail("entries.html: an anchor was emitted although the entries were supplied")
+    th = read("entries-target.html")
+    m = re.search(r'<a href="entries-target\.html#([^"]+)"', eh)
+    if th is not None and m and f'id="{m.group(1)}"' not in th:
+        fail(f"entries.html: the label target id {m.group(1)} does not exist on entries-target.html")
 
 # 10. NON-HTML TARGETS GET THE DOCUMENT UNTOUCHED. `contents` returns `doc`
 #     unwrapped when `target() != "html"`, so none of its markup may reach the
@@ -393,7 +424,7 @@ js = """<script>
 // before `load` — this listener has to wait for `load` too, or it reads the
 // rows before that script has had a chance to hide any of them.
 window.addEventListener('load', () => {
-  const rows = [...document.querySelectorAll('.rheo-contents-link')];
+  const rows = [...document.querySelectorAll('.rheo-contents-item')];
   const hidden = rows.filter((r) => r.hidden);
   const out = {
     total: rows.length,
@@ -488,7 +519,7 @@ PY
       rightSpace: innerWidth - a.right,
       maxHeight: parseFloat(getComputedStyle(q(".rheo-contents-list")).maxHeight) || 0,
       titleLeft: q(".rheo-panel-title").getBoundingClientRect().left,
-      numLeft: q(".rheo-contents-link:not(.rheo-contents-sub) .rheo-contents-num").getBoundingClientRect().left,
+      numLeft: q(".rheo-contents-list > .rheo-contents-item > .rheo-contents-link .rheo-contents-num").getBoundingClientRect().left,
     };')
   if [ -z "$title" ]; then
     note "nested.html: headless Chromium produced no geometry"
@@ -519,7 +550,7 @@ sys.exit(1 if bad else 0)
   title=$(probe side.html '
     out = {
       titleLeft: q(".rheo-panel-title").getBoundingClientRect().left,
-      numLeft: q(".rheo-contents-link:not(.rheo-contents-sub) .rheo-contents-num").getBoundingClientRect().left,
+      numLeft: q(".rheo-contents-list > .rheo-contents-item > .rheo-contents-link .rheo-contents-num").getBoundingClientRect().left,
     };')
   if [ -z "$title" ]; then
     note "side.html: headless Chromium produced no geometry"

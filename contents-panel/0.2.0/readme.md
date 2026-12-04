@@ -493,6 +493,7 @@ Two things this needs, both measured:
 | `title-of` | entry → label content (`auto` uses `entry-title`) |
 | `depth-of` | entry → integer rung (`auto` uses `entry-depth`) |
 | `levels` | depths to include, or `auto` |
+| `entries` | `auto` queries the page; an array of entries replaces the query (see *Rows as data*) |
 | `numbered` | draw `1`/`1.1` numbers (default `true`) |
 | `number-of` | entry → the row's number, a string or content; drawn whatever `numbered` is (`auto` keeps the package's counting) |
 | `top` | draw the jump-to-top arrow (default `true`) |
@@ -511,25 +512,71 @@ row came out as an indented subsection of nothing, numbered `0.1`, `0.2`. An
 explicit list is normalised against the depths actually present, so passing
 `(1, 2)` to such a page does not reinstate that.
 
-### Two rungs, and what happens below them
+### Every level is a tree level
 
-Only two levels are *drawn*. Anything deeper is **flattened** into the second
-rather than dropped, for the reason `@rheo/sidebar` gives for its own
-two-level nav: flattening loses the grouping, dropping loses the entry, and an
-entry missing from the contents is the worse failure — a reader cannot jump to
-what is not listed. Measured: with `separator: heading` on a page using `=`,
-`==` and `===`, taking the two shallowest depths silently omitted every `===`.
+Rows are a tree: each depth the page uses is a real nested level, however deep,
+and a `===` numbers as `1.1.1`. The entry's depth in the tree reaches the
+script as `data-level`, so the progress geometry is unchanged: a section runs
+until the next entry at its own level or shallower, and an enclosing row keeps
+filling while its children scroll past. `demo/rheo/content/nested.typ` is the
+worked case, asserted in `check.sh`.
 
-A flattened `===` therefore numbers as a sibling of the `==` above it. Its
-**real** depth still reaches the script as `data-level`, so the progress
-geometry is unaffected: the enclosing `==` keeps filling until the next entry
-at its own depth or shallower, exactly as it would if the third level were
-drawn. `demo/rheo/content/nested.typ` is the worked case, asserted in
-`check.sh`.
+## Rows as data: `panel` and `entries:`
 
-A third drawn rung would need a second thread colour and a second indent to
-stay legible, which is worth designing against a real three-level vertebra
-rather than in anticipation of one.
+`contents` draws its rows through `panel`, which takes them as data and never
+queries the page, so a site can draw the panel of *another* page by passing
+that page's sections.
+
+```typ
+#import "@rheo/contents-panel:0.2.0": panel
+
+#panel(
+  title: "Chapter two",
+  href: "two.html",
+  entries: (
+    (title: [Alpha], target: "#alpha", depth: 1, number: "1"),
+    (title: [Beta], target: <beta>, depth: 2, number: "1.1"),
+  ),
+)
+```
+
+`contents` takes the same array as `entries:`, which replaces its query. No
+anchors are emitted then, since the targets already exist:
+`#show: contents.with(entries: (..))`.
+
+An entry is a dictionary `(title, target, depth, number, id)`; only `title`,
+`target` and `depth` are required.
+
+| | |
+| --- | --- |
+| `title` | the row's label, content or a string |
+| `target` | where the row links: a string is the `href` verbatim (`"#intro"`, `"other.html#x"`); a `label` is resolved by Typst and rheo, across pages too |
+| `depth` | 1 for top-level rows, 2 for their children, and so on. An entry deeper than the one before by more than one is exactly one level deeper |
+| `number` | drawn in the number column, if present |
+| `id` | the id the row reports for itself (as `data-id`), set for a page's own entries |
+
+`panel(entries:, title:, href:, min-entries:, top:, aria-label:, rookery:)`
+returns the panel, or `none` with fewer than `min-entries` entries (default
+`1`; `0` draws a hat with no rows). With `href`, the hat's title is a link.
+Other named arguments (`side`, `offset-selector`, `wrapped`, ...) go to `frame`.
+
+The tree markup is the same for every kind of target:
+
+```html
+<ol class="rheo-contents-list">
+  <li class="rheo-contents-item" data-level="1">
+    <span class="rheo-contents-link">
+      <a href="#one"><span class="rheo-contents-num">1</span><span class="rheo-contents-label">One</span></a>
+    </span>
+    <ol class="rheo-contents-children">
+      <li class="rheo-contents-item" data-level="2">...</li>
+    </ol>
+  </li>
+</ol>
+```
+
+The class sits on a `<span>` around the `<a>` because `link()` renders a bare
+`<a>` that takes no attributes.
 
 ## Scoping
 
@@ -559,6 +606,12 @@ invisible in the HTML.
 ## Migrating from 0.1.1
 
 The later 0.2.0 changes are listed here, one row per change.
+
+| Change | What to do |
+| --- | --- |
+| Rows are nested `li > span.rheo-contents-link > a` in `ol.rheo-contents-list` | A stylesheet that assumed `.rheo-contents-list > a` (e.g. waterline's `:has(.rheo-contents-list > a:only-child)` rule hiding one-row panels) should use `min-entries: 2` instead |
+| `.rheo-contents-sub` is gone | Depth is `data-level` and nesting (`.rheo-contents-children`) |
+| `levels:` no longer flattens depth three and deeper into the second rung | Each level is a real tree level, so numbers can run `1.1.1` |
 
 ## Requirements
 

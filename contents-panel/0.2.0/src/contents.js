@@ -291,7 +291,7 @@
     // and a panel aligned to something in the flow has to rise with it. With
     // neither selector there is nothing to measure and no listener is added.
     const list = aside.querySelector(".rheo-contents-list");
-    const links = Array.from(aside.querySelectorAll(".rheo-contents-link"));
+    const links = Array.from(aside.querySelectorAll(".rheo-contents-link > a"));
     if (!list || links.length === 0) {
       if (!offsetSelector && !alignSelector) return;
       const onScrollTop = coalesce(setTop);
@@ -308,11 +308,20 @@
     // dropped rather than left to throw on every scroll event — that should not
     // happen (lib.typ writes both ends), but a stale cached page can.
     const sections = [];
-    for (const link of links) {
-      const href = link.getAttribute("href") || "";
+    // The row is the `.rheo-contents-link` span around the `<a>`: state and
+    // progress live on it, and the `.rheo-contents-item` holds the nesting.
+    for (const anchor of links) {
+      const href = anchor.getAttribute("href") || "";
       const el = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
       if (el) {
-        sections.push({ link, el, level: parseInt(link.dataset.level, 10) || 1 });
+        const item = anchor.closest(".rheo-contents-item");
+        sections.push({
+          anchor,
+          link: anchor.parentElement,
+          item,
+          el,
+          level: parseInt(item && item.dataset.level, 10) || 1,
+        });
       }
     }
     if (sections.length === 0) return;
@@ -325,7 +334,7 @@
     const rendered = (el) => el !== null && el.getClientRects().length > 0;
     function updateVisibility() {
       for (const section of sections) {
-        section.link.hidden = !rendered(section.el);
+        section.item.hidden = !rendered(section.el);
       }
     }
     updateVisibility();
@@ -359,7 +368,7 @@
       // A hidden row is not a section: it takes no part in the active-row or
       // progress tracking below, so a heading a consuming package hid does not
       // pin the reading position or count as passed.
-      const visible = sections.filter((section) => !section.link.hidden);
+      const visible = sections.filter((section) => !section.item.hidden);
 
       let activeLink = null;
       visible.forEach((section, i) => {
@@ -402,7 +411,7 @@
       });
     }
 
-    for (const { link, el } of sections) {
+    for (const { anchor: link, el } of sections) {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         scrollTo(el);

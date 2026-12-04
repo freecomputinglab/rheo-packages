@@ -194,30 +194,13 @@
 
 // Section numbers (`1`, `1.1`, `1.2`, `2`, …) over the TRACKED levels only, so
 // numbering stays contiguous when `levels:` skips a depth. A counter per level
-// index, and descending it resets everything below it.
-// The RENDERED rung of an entry: 0 for a top-level row, 1 for anything deeper.
-//
-// TWO RUNGS ARE DRAWN, and everything below the second is FLATTENED into it
-// rather than dropped. Dropping was the first behaviour and is wrong for the
-// same reason `@rheo/sidebar` gives for its own two-level nav: flattening
-// loses the grouping, dropping loses the entry, and an entry missing from the
-// contents is the worse failure — a reader cannot jump to what is not listed.
-// MEASURED: with `separator: heading` on a page using `=`, `==` and `===`,
-// taking the two shallowest depths silently omitted every `===`.
-//
-// A third drawn rung would need a second thread colour and a second indent to
-// stay legible, which is worth designing against a real three-level vertebra
-// rather than in anticipation of one. The entry's REAL depth still reaches the
-// script as `data-level`, so a flattened `===` does not break the progress
-// geometry: its enclosing `==` still runs until the next entry at its own
-// depth or shallower.
-#let _rung(levels, depth) = calc.min(levels.position(l => l == depth), 1)
-
+// index, and descending it resets everything below it. Every level is a real
+// level: nothing is flattened into a second rung.
 #let _numbers(all, levels) = {
-  let counts = (0, 0)
+  let counts = levels.map(_ => 0)
   let out = ()
   for h in all {
-    let i = _rung(levels, h.depth)
+    let i = levels.position(l => l == h.depth)
     counts.at(i) += 1
     for j in range(i + 1, counts.len()) {
       counts.at(j) = 0
@@ -399,6 +382,107 @@
   out
 }
 
+// ---- The tree --------------------------------------------------------------
+
+// Depths as a tree level. An entry is one level below the nearest earlier
+// entry that is shallower than it, so a jump of more than one (depth 4 straight
+// after depth 1) is exactly one level deeper, and a first entry is level 1
+// whatever depth it says.
+#let _levels(entries) = {
+  let stack = ()
+  let out = ()
+  for e in entries {
+    while stack.len() > 0 and stack.last() >= e.depth { let _ = stack.pop() }
+    out.push(stack.len() + 1)
+    stack.push(e.depth)
+  }
+  out
+}
+
+// The rows of indices `from..to` that sit at tree level `level`, each followed
+// by its own nested list when it has children. Recursive: a row's children are
+// the run after it that is deeper than `level`.
+#let _rows(entries, levels, from, to, level, class) = {
+  let items = ()
+  let i = from
+  while i < to {
+    let j = i + 1
+    while j < to and levels.at(j) > level { j += 1 }
+    let e = entries.at(i)
+    let number = e.at("number", default: none)
+    let attrs = (class: "rheo-contents-item", "data-level": str(level))
+    if e.at("id", default: none) != none { attrs.insert("data-id", e.id) }
+    items.push(html.elem("li", attrs: attrs, {
+      // The `<a>` `link()` makes takes no attributes, so the row's class sits
+      // on a span around it.
+      html.elem("span", attrs: (class: "rheo-contents-link"), link(e.target, {
+        if number != none {
+          html.elem("span", attrs: (class: "rheo-contents-num"), number)
+        }
+        // `rich`, not `plain`: the row keeps the heading's own inline markup.
+        html.elem("span", attrs: (class: "rheo-contents-label"), if type(e.title) == str { e.title } else { rich(e.title) })
+      }))
+      if j > i + 1 {
+        _rows(entries, levels, i + 1, j, level + 1, "rheo-contents-children")
+      }
+    }))
+    i = j
+  }
+  html.elem("ol", attrs: (class: class), items.join())
+}
+
+// One panel — the hat, then the rows as a tree — from entries the caller
+// supplies. It never queries the page, so a site can draw the panel of
+// ANOTHER page by passing that page's sections as data. `contents` draws its
+// own rows through this.
+//
+// `entries` — an array of dictionaries
+//   `(title: content | str, target: str | label, depth: int, number: content
+//   | str | none, id: str | none)`; only `title`, `target` and `depth` are
+//   required.
+//   `depth` is 1 for top-level rows, 2 for their children, and so on; an
+//   entry deeper than the one before by more than one is one level deeper.
+//   `target` is the row's link: a string is the `href` verbatim, a label is
+//   resolved by Typst (and by rheo across pages).
+//   `number` is drawn in the number column, `id` is reported as `data-id`.
+// `title` — the hat's text, or `none` for no hat.
+// `href` — when given, the hat's title links there ("go to that page").
+// `min-entries` — with fewer entries than this the panel is `none`.
+//   `0` draws a hat with no rows.
+// `top` — the jump-to-top arrow in the hat.
+// `aria-label` — the landmark's name; `auto` is "Contents".
+// `rookery` — adopt the rookery's `--idea-*` palette (see `frame`).
+// Any other named argument (`side`, `element`, `offset-selector`,
+//   `align-selector`, `reserve-selector`, `aside-class`, `box-class`,
+//   `box-attrs`, `wrapped`) goes to `frame`; the element defaults to `nav`.
+#let panel(
+  entries: (),
+  title: none,
+  href: none,
+  min-entries: 1,
+  top: false,
+  aria-label: auto,
+  rookery: false,
+  ..frame-args,
+) = {
+  if entries.len() < min-entries { return none }
+  let levels = _levels(entries)
+  let cap = if title != none and href != none { link(href, title) } else { title }
+  let fa = (element: "nav") + frame-args.named()
+  frame(
+    cap-text: cap,
+    top: top,
+    aria-label: if aria-label == auto { "Contents" } else { aria-label },
+    rookery: rookery,
+    ..fa,
+    if entries.len() > 0 {
+      _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list")
+    } else {
+      html.elem("ol", attrs: (class: "rheo-contents-list"))
+    },
+  )
+}
+
 // ---- The show rule -------------------------------------------------------
 
 // `title` — the box's own header text, or `auto` for the document's own title
@@ -449,6 +533,9 @@
 //   An explicit list is still honoured, and is also normalised against the
 //   depths present: passing `(1, 2)` to that same weeknote yields the same
 //   result `auto` does rather than reinstating the bug.
+// `entries` — `auto` (the default) queries the page for its own sections. An
+//   array of entries (see `panel`) replaces the query: no anchors are emitted,
+//   since the caller's targets already exist.
 // `numbered` — draw `1`/`1.1` numbers beside each row.
 // `number-of` — entry -> the row's number, a string or content. `auto` draws
 //   the package's own counting, as `numbered:` says. A function is called on
@@ -513,6 +600,7 @@
   title-of: auto,
   depth-of: auto,
   levels: auto,
+  entries: auto,
   numbered: true,
   number-of: auto,
   top: true,
@@ -529,6 +617,10 @@
   assert(
     side == left or side == right,
     message: "@rheo/contents-panel: `side:` must be `left` or `right`, got " + repr(side),
+  )
+  assert(
+    entries == auto or type(entries) == array,
+    message: "@rheo/contents-panel: `entries` must be `auto` or an array — got " + repr(entries),
   )
   assert(
     wrap == none or type(wrap) == function,
@@ -598,9 +690,7 @@
     // indexed against THIS rather than against the `levels` argument, so a
     // level nobody wrote never occupies a rung of the hierarchy.
     let used = mine.map(h => h.depth).dedup().sorted()
-    // EVERY depth the page uses, not just the two that get drawn as distinct
-    // rungs — `_rung` flattens the rest into the second rather than dropping
-    // them. See its comment.
+    // EVERY depth the page uses; each is a real level of the tree.
     let wanted = if levels == auto { used } else { used.filter(d => d in levels) }
     let all = mine.filter(h => h.depth in wanted)
     (all: all, ids: _ids(all), levels: wanted)
@@ -619,7 +709,7 @@
   // again per heading rather than being computed once and captured: the value
   // it needs is only correct inside the brackets, and the show rule is the only
   // thing here that runs there.
-  let body = {
+  let body = if entries != auto { doc } else {
     show anchor-on: it => {
       context {
         let r = resolve()
@@ -633,69 +723,33 @@
     doc
   }
 
-  // The list, inside the frame `panel.typ` draws. Nothing about the hat, the
-  // rules, the arrow or where the panel sits is decided here — this function
-  // owns the rows, and hands the rest over.
-  let box-of(all, ids, levels, heading-text) = {
-    let nums = _numbers(all, levels)
-
-    frame(
-      cap-text: heading-text,
-      top: top,
-      aria-label: "Contents",
-      // A list of links to the page's own sections is navigation, so the box
-      // is a `nav` here where a bare frame's is a `div`.
-      element: "nav",
-      side: side,
-      rookery: rookery,
-      // In rookery mode the aside is emitted INSIDE the idea box it lists the
-      // sections of, so it inherits that box's inline `--idea-*` theme;
-      // `panel.typ`'s `rookery:` adds the class `contents.css` maps them
-      // under. Off a rookery there is no theme to adopt and the class is
-      // absent.
-      offset-selector: offset-selector,
-      align-selector: align-selector,
-      // The element `reserve:` pads is the room the box sits in, so the script
-      // seats the box against it. Only where this package emits that padding:
-      // under `breakpoint: none` the project owns the reservation and so the
-      // box's place.
-      reserve-selector: if breakpoint != none { reserve },
-      aside-class: "rheo-contents-aside",
-      box-class: "rheo-contents-box",
-      // Marks the aside for `contents.css`'s wrapped rule and lets `wrap`
-      // below (a plain `contents`-level closure, not a `frame` parameter)
-      // decide the container the aside is emitted into.
-      wrapped: wrap != none,
-      html.elem("div", attrs: (class: "rheo-contents-list"), {
-        for (i, h) in all.enumerate() {
-          let depth-i = _rung(levels, h.depth)
-          html.elem(
-            "a",
-            attrs: (
-              class: "rheo-contents-link" + if depth-i > 0 { " rheo-contents-sub" } else { "" },
-              href: "#" + ids.at(i),
-              // The script needs the DEPTH, not the row's position: a section
-              // runs until the next heading at the same depth or shallower,
-              // which is how a top-level row keeps filling while its own
-              // subsections scroll past.
-              "data-level": str(h.depth),
-            ),
-            {
-              if number-of != auto {
-                html.elem("span", attrs: (class: "rheo-contents-num"), number-of(h))
-              } else if numbered {
-                html.elem("span", attrs: (class: "rheo-contents-num"), nums.at(i))
-              }
-              // `rich`, not `plain`: the row keeps the heading's own inline
-              // markup. `plain` is still what the SLUG is built from — an id
-              // is a string and has no use for an `<em>`.
-              html.elem("span", attrs: (class: "rheo-contents-label"), rich(h.title))
-            },
-          )
-        }
-      }),
-    )
-  }
+  // The panel, drawn by `panel`. Nothing about the hat, the rules, the arrow
+  // or where the panel sits is decided here — this function turns the page's
+  // own entries into the entry shape and hands the rest over.
+  let box-of(entries, heading-text) = panel(
+    entries: entries,
+    title: heading-text,
+    top: top,
+    aria-label: "Contents",
+    // A list of links to sections is navigation, so the box is a `nav`.
+    element: "nav",
+    side: side,
+    // In rookery mode the aside is emitted INSIDE the idea box it lists the
+    // sections of, so it inherits that box's inline `--idea-*` theme;
+    // `rookery:` adds the class `contents.css` maps them under.
+    rookery: rookery,
+    offset-selector: offset-selector,
+    align-selector: align-selector,
+    // The element `reserve:` pads is the room the box sits in, so the script
+    // seats the box against it. Only where this package emits that padding:
+    // under `breakpoint: none` the project owns the reservation.
+    reserve-selector: if breakpoint != none { reserve },
+    aside-class: "rheo-contents-aside",
+    box-class: "rheo-contents-box",
+    // Marks the aside for `contents.css`'s wrapped rule; `wrap` below decides
+    // the container the aside is emitted into.
+    wrapped: wrap != none,
+  )
 
   // Both rules are emitted here rather than living in `contents.css` because
   // both are keyed to `breakpoint:`, which cannot be a custom property — see
@@ -801,15 +855,35 @@
       // Inside the brackets, so `resolve()` sees this page. An empty page gets
       // no aside at all rather than an empty one.
       context {
-        let r = resolve()
-        if r.all.len() > 0 {
+        let list = if entries == auto {
+          let r = resolve()
+          let nums = _numbers(r.all, r.levels)
+          r.all.enumerate().map(((i, h)) => {
+            let number = if number-of != auto {
+              number-of(h)
+            } else if numbered {
+              nums.at(i)
+            }
+            (
+              title: h.title,
+              target: "#" + r.ids.at(i),
+              depth: r.levels.position(l => l == h.depth) + 1,
+              number: number,
+              id: r.ids.at(i),
+            )
+          })
+        } else {
+          entries
+        }
+        // An empty page gets no aside at all rather than an empty one.
+        if list.len() > 0 {
           let heading-text = if title == auto {
             let t = document.title
             if t == none { "contents" } else { t }
           } else {
             title
           }
-          let box = box-of(r.all, r.ids, r.levels, heading-text)
+          let box = box-of(list, heading-text)
           if wrap != none { wrap(box) } else { box }
         }
       }

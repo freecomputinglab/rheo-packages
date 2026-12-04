@@ -552,14 +552,24 @@
   color: var(--rheo-panel-accent);
 }
 
+.rheo-contents-list,
+.rheo-contents-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .rheo-contents-list {
-  display: flex;
-  flex-direction: column;
   /* No side padding: the box's own `padding-left` already sets the content
      edge, and a second indent here would push the rows off the hat's label. */
-  padding: 0.15rem 0 0;
+  padding-top: 0.15rem;
   max-height: var(--rheo-contents-max-height);
   overflow-y: auto;
+}
+
+.rheo-contents-item {
+  margin: 0;
+  padding: 0;
 }
 
 /* A grid and not a flex row, so every number sits in a column of one width and
@@ -585,23 +595,41 @@
   transition: color 0.15s ease;
 }
 
+/* The link is a bare `<a>` inside the row span (`link()` takes no
+   attributes). `display: contents` lets its number and label spans be the
+   row's grid cells. */
+.rheo-contents-link > a {
+  display: contents;
+  text-decoration: none;
+  color: inherit;
+}
+
 .rheo-contents-link:hover {
   color: var(--rheo-contents-accent);
 }
 
-/* Subsections hang off a thread running down the START EDGE of their group —
-   the left on an LTR page, the right on an RTL one. The run ends at the next
-   top-level row, or at the end of the list, and that last row draws only the
-   top half of the thread to close it off. */
-.rheo-contents-sub {
+/* Children hang off a thread running down the START EDGE of their group —
+   the left on an LTR page, the right on an RTL one. The run ends at the last
+   child, which draws only the top half of the thread to close it off. Drawn on
+   nested lists at any depth. */
+.rheo-contents-children {
   padding-inline-start: 1.55em;
+}
+
+.rheo-contents-children > .rheo-contents-item > .rheo-contents-link {
   grid-template-columns: minmax(2.1em, auto) 1fr;
 }
 
-.rheo-contents-sub::before {
+.rheo-contents-children > .rheo-contents-item {
+  position: relative;
+}
+
+/* On the item, not the row, so the thread runs on past a child's own
+   children. The last child stops at the middle of its own row. */
+.rheo-contents-children > .rheo-contents-item::before {
   content: "";
   position: absolute;
-  inset-inline-start: 0.6em;
+  inset-inline-start: -0.95em;
   top: 0;
   bottom: 0;
   width: 1px;
@@ -609,16 +637,15 @@
   opacity: 0.45;
 }
 
-.rheo-contents-sub:last-child::before,
-.rheo-contents-sub:has(+ .rheo-contents-link:not(.rheo-contents-sub))::before {
+.rheo-contents-children > .rheo-contents-item:last-child::before {
   bottom: auto;
-  height: 50%;
+  height: calc(0.75em + 0.1rem);
 }
 
-.rheo-contents-sub::after {
+.rheo-contents-children > .rheo-contents-item > .rheo-contents-link::after {
   content: "";
   position: absolute;
-  inset-inline-start: 0.6em;
+  inset-inline-start: -0.95em;
   top: 50%;
   width: 0.5em;
   height: 1px;
