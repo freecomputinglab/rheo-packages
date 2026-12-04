@@ -12,11 +12,15 @@
 // static half is useful on its own.
 
 (function () {
-  // The aside is a SIBLING of the article, not its wrapper — `lib.typ` cannot
+  // The stack is a SIBLING of the article, not its wrapper — `lib.typ` cannot
   // put the document inside a container without breaking any template that
-  // sets document metadata. So everything here is found from the aside, and
+  // sets document metadata. So everything here is found from the stack, and
   // the section anchors are found by id from the document at large.
-  const ASIDE = ".rheo-panel-aside";
+  //
+  // ONE SETUP PER STACK, not per panel. A stack is the one placed box, and
+  // everything about placement — the offset, the seat, the fade — is its;
+  // each panel's rows are tracked inside its stack's setup.
+  const STACK = ".rheo-stack";
 
   // Scroll fires far more often than a frame renders, and the work below reads
   // layout. Coalesce to one pass per frame.
@@ -32,21 +36,24 @@
     };
   }
 
-  // TWO HALVES, AND EVERY PANEL GETS THE FIRST. Where a panel sits is part of
-  // the frame — a pinned box has to clear whatever covers the top of the
-  // viewport, and CSS cannot measure that element — so `setTop` runs for any
-  // `.rheo-panel-aside` carrying the selectors to measure against, including a
-  // bare `frame` with no list in it. The rows, their fills and the page
-  // progress are the list's, and only a contents box has those.
+  // TWO HALVES, AND EVERY STACK GETS THE FIRST. Where a stack sits — a pinned
+  // box has to clear whatever covers the top of the viewport, and CSS cannot
+  // measure that element — so `setTop` runs for any `.rheo-stack` carrying
+  // the selectors to measure against, including a stack of bare frames with
+  // no list in it. The rows, their fills and the page progress are the
+  // lists', and only a panel of rows has those.
+  //
+  // `stack` stands where the 0.1.1 aside stood; the name `aside` is kept for
+  // it below because it IS the `<aside>`.
   function setup(aside) {
-    const box = aside.querySelector(".rheo-panel-box");
-    if (!box) return;
+    const scroller = aside.querySelector(".rheo-stack-scroll");
+    if (!scroller) return;
 
     // ---- Adopting the rookery's theme -----------------------------------
     //
     // With `separator: idea`, `contents.css` maps `@rookery/core`'s `--idea-*`
     // palette onto this package's variables. Those properties are inline on
-    // the `.idea-box` wrapping each idea, so where the panel is emitted INSIDE
+    // the `.idea-box` wrapping each idea, so where the stack is emitted INSIDE
     // one it simply inherits them and there is nothing to do.
     //
     // It is not always inside one. MEASURED: on a weeknote the aside's parent
@@ -110,7 +117,7 @@
     //
     // Clamped at zero so a header that is NOT sticky, and has scrolled away,
     // reads as covering nothing rather than as a negative offset.
-    const offsetSelector = box.dataset.offsetSelector || null;
+    const offsetSelector = aside.dataset.offsetSelector || null;
     const offsetBottom = () => {
       const el = offsetSelector ? document.querySelector(offsetSelector) : null;
       return el ? Math.max(0, el.getBoundingClientRect().bottom) : 0;
@@ -121,7 +128,7 @@
     // taking the LOWER of it and the header offset reproduces exactly what
     // `position: sticky` would do: level with that element at rest, then
     // pinned under the header once it has scrolled past.
-    const alignSelector = box.dataset.alignSelector || null;
+    const alignSelector = aside.dataset.alignSelector || null;
     const alignTop = () => {
       const el = alignSelector ? document.querySelector(alignSelector) : null;
       if (!el) return null;
@@ -191,20 +198,20 @@
       aside.classList.toggle("rheo-panel-stuck", on && fades);
     };
 
-    // Publish it for the stylesheet. On `body`, which is an ancestor of both
-    // the box and the anchors, and an inline style so it beats any rule.
+    // Publish it for the stylesheet, ON THE STACK — not on `body`, where two
+    // placed stacks on one page would fight over the one value. An inline
+    // style, so it beats any rule.
     function setTop() {
       fades = isFixed();
       aside.classList.toggle("rheo-panel-pinned", fades);
       if (!pinned()) return setStuck(false);
       if (!offsetSelector && !alignSelector) return setStuck(window.scrollY > 0);
-      // The hat now sits ABOVE the box's top edge, so neither bound can be
-      // applied to that edge directly. Both offsets below are MEASURED from
-      // the live layout rather than modelled, so they stay right whatever the
-      // hat is sized or styled as.
+      // Both offsets below are MEASURED from the live layout rather than
+      // modelled, against the stack's FIRST hat, so they stay right whatever
+      // the hat is sized or styled as.
       const asideTop = aside.getBoundingClientRect().top;
-      const header = box.querySelector(".rheo-panel-header");
-      const title = box.querySelector(".rheo-panel-title");
+      const header = scroller.querySelector(".rheo-panel-header");
+      const title = scroller.querySelector(".rheo-panel-title");
       // How far the hat overhangs the top of the box.
       const overhang = header ? asideTop - header.getBoundingClientRect().top : 0;
       // Where the title's middle sits relative to that same edge.
@@ -218,7 +225,7 @@
       const a = alignTop();
       // At rest: the title's middle sits on the target's middle.
       if (a !== null) v = Math.max(v, a - titleMid);
-      document.body.style.setProperty("--rheo-panel-top", v + "px");
+      aside.style.setProperty("--rheo-panel-top", v + "px");
       setStuck(v <= pinnedAt + 0.5);
     }
 
@@ -236,7 +243,7 @@
     // Before this runs, with no `reserve:`, and wherever the aside is not
     // `position: fixed` (a phone, a window, a `wrap:`), none of that is set and
     // the stylesheet's viewport-edge rule stands.
-    const reserveSelector = box.dataset.reserveSelector || null;
+    const reserveSelector = aside.dataset.reserveSelector || null;
     const onLeft = aside.classList.contains("rheo-panel-side-left");
 
     // A CSS length as pixels, resolved in the panel's own context. Uncached:
@@ -278,53 +285,65 @@
       aside.classList.add("rheo-panel-seated");
     }
 
-    // ---- A BARE FRAME STOPS HERE ----------------------------------------
+    // ---- The panels' rows ------------------------------------------------
     //
-    // `frame` is callable on its own, and an about-the-author box beside a
-    // homepage is a `.rheo-panel-aside` with no list inside it. Everything
-    // below belongs to the rows: which section is being read, how far through
-    // it the reader is, and the page progress behind the title. A panel that
-    // is not the page's contents reports none of that.
+    // Each panel's rows are tracked on their own: which of ITS sections is
+    // being read, and how far through it. A panel is its body's `data-panel`
+    // index — the markup is flat, so there is no element per panel to search
+    // inside, and the rows sit in the body. Only rows whose target is on THIS
+    // page take part, so a panel of another page's sections, whose links all
+    // lead elsewhere, has nothing to track and is left as markup.
+    const panels = [];
+    for (const body of aside.querySelectorAll(".rheo-panel-body")) {
+      const sections = [];
+      // The row is the `.rheo-contents-link` span around the `<a>`: state and
+      // progress live on it, and the `.rheo-contents-item` holds the nesting.
+      // A link whose anchor is missing is dropped rather than left to throw on
+      // every scroll event.
+      for (const anchor of body.querySelectorAll(".rheo-contents-link > a")) {
+        const href = anchor.getAttribute("href") || "";
+        const el = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+        if (el) {
+          const item = anchor.closest(".rheo-contents-item");
+          sections.push({
+            anchor,
+            link: anchor.parentElement,
+            item,
+            el,
+            level: parseInt(item && item.dataset.level, 10) || 1,
+          });
+        }
+      }
+      if (sections.length > 0) panels.push(sections);
+    }
+    const tracked = panels.flat();
+
+    // The jump-to-top arrow works with no script; this only smooths it.
+    for (const toTop of aside.querySelectorAll(".rheo-panel-top")) {
+      toTop.addEventListener("click", (e) => {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    // ---- A STACK OF BARE FRAMES STOPS HERE ------------------------------
     //
-    // What it does keep is `setTop`, on the same scroll listener a contents
-    // box gets it on: the header's bottom edge moves until the header sticks,
-    // and a panel aligned to something in the flow has to rise with it. With
-    // neither selector there is nothing to measure and no listener is added.
-    const list = aside.querySelector(".rheo-contents-list");
-    const links = Array.from(aside.querySelectorAll(".rheo-contents-link > a"));
-    if (!list || links.length === 0) {
-      if (!offsetSelector && !alignSelector) return;
+    // Nothing to track, so what is left is placement: seating the stack beside
+    // its column, and `setTop` on scroll — a stack aligned to something in the
+    // flow has to rise with it, and a pinned one fades the page beneath it.
+    if (tracked.length === 0) {
       const onScrollTop = coalesce(setTop);
       window.addEventListener("scroll", onScrollTop, { passive: true });
       window.addEventListener("resize", () => {
         gapPx = null;
+        seat();
         onScrollTop();
       });
+      seat();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(seat);
       setTop();
       return;
     }
-
-    // Each link's target, resolved once. A link whose anchor is missing is
-    // dropped rather than left to throw on every scroll event — that should not
-    // happen (lib.typ writes both ends), but a stale cached page can.
-    const sections = [];
-    // The row is the `.rheo-contents-link` span around the `<a>`: state and
-    // progress live on it, and the `.rheo-contents-item` holds the nesting.
-    for (const anchor of links) {
-      const href = anchor.getAttribute("href") || "";
-      const el = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
-      if (el) {
-        const item = anchor.closest(".rheo-contents-item");
-        sections.push({
-          anchor,
-          link: anchor.parentElement,
-          item,
-          el,
-          level: parseInt(item && item.dataset.level, 10) || 1,
-        });
-      }
-    }
-    if (sections.length === 0) return;
 
     // A heading a consuming package hides with CSS (`display: none`) gets no
     // row: `getClientRects()` is empty for an element with no layout boxes,
@@ -333,14 +352,14 @@
     // change what is rendered.
     const rendered = (el) => el !== null && el.getClientRects().length > 0;
     function updateVisibility() {
-      for (const section of sections) {
+      for (const section of tracked) {
         section.item.hidden = !rendered(section.el);
       }
     }
     updateVisibility();
 
     function update() {
-      // The header moves as the page scrolls until it sticks, so the panel's
+      // The header moves as the page scrolls until it sticks, so the stack's
       // offset is re-published here rather than only at load.
       setTop();
 
@@ -359,46 +378,51 @@
       const atBottom = scrollY + window.innerHeight >= docHeight - 5;
       const pos = atBottom ? docHeight - 1 : scrollY + 50;
 
-      // The page's own progress, behind the title: how far the reader is
-      // through the whole document, which no single section's fill reports.
+      // The page's own progress: how far the reader is through the whole
+      // document, which no single section's fill reports. Set on the stack and
+      // inherited; only the page's own hat (`.rheo-contents-hat`) draws it.
       const scrollable = docHeight - window.innerHeight;
       const pageProgress = scrollable > 0 ? Math.min(Math.max(scrollY / scrollable, 0), 1) : 1;
-      box.style.setProperty("--rheo-contents-page-progress", pageProgress * 100 + "%");
-
-      // A hidden row is not a section: it takes no part in the active-row or
-      // progress tracking below, so a heading a consuming package hid does not
-      // pin the reading position or count as passed.
-      const visible = sections.filter((section) => !section.item.hidden);
+      aside.style.setProperty("--rheo-contents-page-progress", pageProgress * 100 + "%");
 
       let activeLink = null;
-      visible.forEach((section, i) => {
-        // A section runs until the next heading at the same depth or
-        // shallower. That is what keeps a top-level heading active, and still
-        // filling, while its own subsections scroll past.
-        let end = docHeight;
-        for (let j = i + 1; j < visible.length; j++) {
-          if (visible[j].level <= section.level) {
-            end = top(visible[j].el);
-            break;
+      for (const sections of panels) {
+        // A hidden row is not a section: it takes no part in the active-row or
+        // progress tracking below, so a heading a consuming package hid does
+        // not pin the reading position or count as passed.
+        const visible = sections.filter((section) => !section.item.hidden);
+
+        visible.forEach((section, i) => {
+          // A section runs until the next heading at the same depth or
+          // shallower. That is what keeps a top-level heading active, and
+          // still filling, while its own subsections scroll past.
+          let end = docHeight;
+          for (let j = i + 1; j < visible.length; j++) {
+            if (visible[j].level <= section.level) {
+              end = top(visible[j].el);
+              break;
+            }
           }
-        }
-        const start = top(section.el);
-        const span = Math.max(end - start, 1);
-        const progress = Math.min(Math.max((pos - start) / span, 0), 1);
-        const active = pos >= start && pos < end;
+          const start = top(section.el);
+          const span = Math.max(end - start, 1);
+          const progress = Math.min(Math.max((pos - start) / span, 0), 1);
+          const active = pos >= start && pos < end;
 
-        section.link.classList.toggle("passed", pos >= end);
-        section.link.classList.toggle("active", active);
-        section.link.style.setProperty("--rheo-contents-progress", progress * 100 + "%");
-        if (active) activeLink = section.link;
-      });
+          section.link.classList.toggle("passed", pos >= end);
+          section.link.classList.toggle("active", active);
+          section.link.style.setProperty("--rheo-contents-progress", progress * 100 + "%");
+          if (active) activeLink = section.link;
+        });
+      }
 
-      // A contents list longer than its own max height scrolls inside the box,
-      // so keep the active row in view — without moving the page, which is what
+      // A stack taller than its budget scrolls inside itself, so keep the
+      // active row in view — without moving the page, which is what
       // `scrollIntoView` would do.
-      if (activeLink && list.scrollHeight > list.clientHeight) {
-        list.scrollTo({
-          top: activeLink.offsetTop - list.clientHeight / 2 + activeLink.offsetHeight / 2,
+      if (activeLink && scroller.scrollHeight > scroller.clientHeight) {
+        const r = activeLink.getBoundingClientRect();
+        const s = scroller.getBoundingClientRect();
+        scroller.scrollTo({
+          top: scroller.scrollTop + (r.top - s.top) - scroller.clientHeight / 2 + r.height / 2,
           behavior: "smooth",
         });
       }
@@ -411,7 +435,7 @@
       });
     }
 
-    for (const { anchor: link, el } of sections) {
+    for (const { anchor: link, el } of tracked) {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         scrollTo(el);
@@ -419,14 +443,6 @@
         // presentation detail and should not cost the reader a shareable link
         // to the section they are on.
         history.replaceState(null, "", link.getAttribute("href"));
-      });
-    }
-
-    const toTop = box.querySelector(".rheo-panel-top");
-    if (toTop) {
-      toTop.addEventListener("click", (e) => {
-        e.preventDefault();
-        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
 
@@ -447,7 +463,7 @@
     update();
   }
 
-  const start = () => document.querySelectorAll(ASIDE).forEach(setup);
+  const start = () => document.querySelectorAll(STACK).forEach(setup);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);

@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-build-panels-from-supplied-entries-as-a-f3fa3096
-closed: false
+closed: true
+closed-at: 2026-12-04T14:53:12+01:00
 ---
 Touches: contents-panel/0.2.0/src/lib.typ, contents-panel/0.2.0/src/panel.typ, contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/src/contents.js, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/content/stack.typ, contents-panel/0.2.0/demo/rheo/content/frame-stack.typ, contents-panel/0.2.0/demo/rheo/check.sh
 

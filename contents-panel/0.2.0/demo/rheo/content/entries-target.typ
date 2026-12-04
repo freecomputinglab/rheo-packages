@@ -7,6 +7,6 @@
 
 The section another page's panel links to.
 
-= Beta
+= Beta <stack-earlier>
 
-A second heading with no label.
+A second heading, the target of the hat link on `stack.typ`.

@@ -13,7 +13,8 @@
 # sections, links to ids that existed nowhere, a flat page rendered as
 # subsections of nothing. Those are the failures these assertions catch.
 #
-# Six pages, each carrying its own hazard: `index.typ` uses the default
+# Several pages, each carrying its own hazard (`stack.html` and
+# `frame-stack.html`, the stacks, are asserted in 6h): `index.typ` uses the default
 # `separator: heading` with duplicate headings, `sections.typ` overrides
 # `separator:` with a figure kind whose entries are flat, `nested.typ` goes
 # three heading levels deep, `plain.typ` passes `breakpoint: none` and must
@@ -34,7 +35,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -86,17 +87,17 @@ for name in ("index.html", "sections.html", "nested.html", "plain.html", "side.h
 for name, p in pages.items():
     h = p["html"]
 
-    # 1. Exactly one box, in exactly one aside, wearing BOTH prefixes. The
-    #    frame's classes (`rheo-panel-*`, from `src/panel.typ`) and the list's
-    #    (`rheo-contents-*`) sit on the same two elements: the frame carries
-    #    the shape and a project's own layout rules, the list carries the rows
-    #    and every rule that restyles a frame part for a contents box. A box
-    #    missing either half is styled by half the stylesheet.
+    # 1. Exactly one stack, one scroller, and one panel body wearing BOTH
+    #    prefixes. The frame's class (`rheo-panel-body`, from `src/panel.typ`)
+    #    and the list's (`rheo-contents-box`) sit on the same element: the
+    #    frame carries the shape, the list the rows. A body missing either
+    #    half is styled by half the stylesheet. The page's own hat carries
+    #    `rheo-contents-hat`, the page-progress track.
     for pat, what in (
-        (r'<nav class="[^"]*\brheo-panel-box\b', "rheo-panel-box"),
-        (r'<nav class="[^"]*\brheo-contents-box\b', "rheo-contents-box"),
-        (r'<aside class="[^"]*\brheo-panel-aside\b', "rheo-panel-aside"),
-        (r'<aside class="[^"]*\brheo-contents-aside\b', "rheo-contents-aside"),
+        (r'<aside class="[^"]*\brheo-stack\b', "rheo-stack"),
+        (r'<nav class="rheo-stack-scroll"', "rheo-stack-scroll"),
+        (r'<div class="rheo-panel-body rheo-contents-box"', "rheo-panel-body.rheo-contents-box"),
+        (r'<div class="rheo-panel-header rheo-contents-hat"', "rheo-contents-hat"),
     ):
         n = len(re.findall(pat, h))
         if n != 1:
@@ -185,7 +186,9 @@ for name, p in pages.items():
 for name, p in pages.items():
     has_class = "rheo-panel-side-left" in p["html"]
     if name == "side.html" and not has_class:
-        fail("side.html: side: left did not put rheo-panel-side-left on the aside")
+        fail("side.html: side: left did not put rheo-panel-side-left on the stack")
+    if name == "side.html" and not re.search(r'<aside class="rheo-stack rheo-panel-side-left"', p["html"]):
+        fail("side.html: rheo-panel-side-left is not on the stack")
     if name != "side.html" and has_class:
         fail(f"{name}: rheo-panel-side-left on a panel that did not ask for it")
 
@@ -212,8 +215,8 @@ if "side.html" in pages:
 fh = read("frame.html")
 if fh is not None:
     for pat, what in (
-        (r'<aside class="[^"]*\brheo-panel-aside\b', "rheo-panel-aside"),
-        (r'<div class="[^"]*\brheo-panel-box\b', "rheo-panel-box"),
+        (r'<aside class="[^"]*\brheo-stack\b', "rheo-stack"),
+        (r'<div class="rheo-panel-body"', "rheo-panel-body"),
         (r'<div class="rheo-panel-header"', "rheo-panel-header"),
     ):
         n = len(re.findall(pat, fh))
@@ -222,7 +225,7 @@ if fh is not None:
     if not re.search(r'<span class="rheo-panel-title">about the author</span>', fh):
         fail("frame.html: `cap-text` did not reach the hat's title")
     for gone in (
-        "rheo-contents-aside",
+        "rheo-contents-hat",
         "rheo-contents-box",
         "rheo-contents-list",
         "rheo-contents-link",
@@ -242,11 +245,11 @@ if fh is not None:
 wrh = read("wrapped.html")
 if wrh is not None:
     if not re.search(
-        r'<div class="demo-wrap">\s*<aside class="[^"]*\brheo-panel-aside\b[^"]*"'
+        r'<div class="demo-wrap">\s*<aside class="[^"]*\brheo-stack\b[^"]*"'
         r'[^>]*\bdata-rheo-panel-wrapped="wrapped"',
         wrh,
     ):
-        fail("wrapped.html: the aside is not a direct, wrapped child of .demo-wrap")
+        fail("wrapped.html: the stack is not a direct, wrapped child of .demo-wrap")
     if not re.search(r'<span class="rheo-contents-link"><a', wrh):
         fail("wrapped.html: no contents links rendered")
 
@@ -258,6 +261,121 @@ for _name, _h in [(n, p["html"]) for n, p in pages.items()] + (
 ):
     if "data-rheo-panel-wrapped" in _h:
         fail(f"{_name}: carries data-rheo-panel-wrapped without wrap:")
+
+# 6h. THE STACK. `stack.html` passes `before:` and `after:`, so its one stack
+#     holds three panels: "Earlier" (another page's entries), the page's own,
+#     and "Later" (a hat and no rows). `frame-stack.html` stacks two frames.
+#
+#     THE MARKUP MUST BE FLAT: every hat and every body a DIRECT child of the
+#     scroller, sharing a `data-panel` index, with no element per panel. The
+#     next version pins hats with `position: sticky`, which clamps a hat
+#     inside its parent, so a wrapper per panel would float the hats
+#     mid-stack. Parsed rather than matched, since flatness is about depth.
+from html.parser import HTMLParser
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+
+class Scroll(HTMLParser):
+    """The children of each `.rheo-stack-scroll`, as (tag, attrs) lists."""
+
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.inside = None  # depth of the scroller we are in
+        self.stacks = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if self.inside is not None and self.depth == self.inside:
+            self.stacks[-1].append((tag, a))
+        if tag in VOID:
+            return
+        self.depth += 1
+        if tag == "nav" and "rheo-stack-scroll" in (a.get("class") or "").split():
+            self.inside = self.depth
+            self.stacks.append([])
+
+    def handle_endtag(self, tag):
+        if tag in VOID:
+            return
+        if self.inside is not None and self.depth == self.inside:
+            self.inside = None
+        self.depth -= 1
+
+
+def scroll_children(h):
+    p = Scroll()
+    p.feed(h)
+    return p.stacks
+
+
+def classes(a):
+    return (a.get("class") or "").split()
+
+
+sh = read("stack.html")
+if sh is not None:
+    n = len(re.findall(r'<aside class="[^"]*\brheo-stack\b', sh))
+    if n != 1:
+        fail(f"stack.html: expected exactly one rheo-stack, found {n}")
+    hats = re.findall(r'<div class="rheo-panel-header\b', sh)
+    if len(hats) != 3:
+        fail(f"stack.html: expected three rheo-panel-header, found {len(hats)}")
+    stacks = scroll_children(sh)
+    kids = stacks[0] if stacks else []
+    if [t for t, _ in kids] != ["div"] * 6:
+        fail(f"stack.html: the scroller's children should be six divs, got {[t for t, _ in kids]}")
+    want = [("rheo-panel-header", "0"), ("rheo-panel-body", "0"), ("rheo-panel-header", "1"),
+            ("rheo-panel-body", "1"), ("rheo-panel-header", "2"), ("rheo-panel-body", "2")]
+    got = [(next((c for c in classes(a) if c in ("rheo-panel-header", "rheo-panel-body")), None),
+            a.get("data-panel")) for _, a in kids]
+    if got != want:
+        fail(f"stack.html: not a flat run of hat, body per panel: {got}")
+    # Each body is labelled by its own hat.
+    for i in range(0, len(kids) - 1, 2):
+        hat, body = kids[i][1], kids[i + 1][1]
+        if not hat.get("id") or body.get("aria-labelledby") != hat.get("id"):
+            fail(f"stack.html: panel {i // 2}'s body is not aria-labelledby its hat")
+    # Panel order: Earlier, the page's own, Later.
+    titles = re.findall(r'<span class="rheo-panel-title">(?:<a [^>]*>)?([^<]*)', sh)
+    if titles != ["Earlier", "Stack demo", "Later"]:
+        fail(f"stack.html: hats out of order: {titles}")
+    # Only the page's own hat is the page-progress track.
+    if len(re.findall(r'rheo-contents-hat', sh)) != 1:
+        fail("stack.html: rheo-contents-hat should be on the page's own hat only")
+    # The third panel: a hat and no rows.
+    m = re.search(r'<div class="rheo-panel-body[^"]*" data-panel="2"[^>]*>(.*?)</div>\s*</nav>', sh, re.S)
+    if not m:
+        fail("stack.html: no body for the third panel")
+    elif "rheo-contents-item" in m.group(1):
+        fail("stack.html: the third panel has rows")
+    # "Earlier"'s hat links to the page its rows come from.
+    if not re.search(r'<span class="rheo-panel-title"><a href="entries-target\.html#', sh):
+        fail("stack.html: the Earlier hat does not link to entries-target.html")
+
+fsh = read("frame-stack.html")
+if fsh is not None:
+    n = len(re.findall(r'<aside class="[^"]*\brheo-stack\b', fsh))
+    if n != 1:
+        fail(f"frame-stack.html: expected exactly one rheo-stack, found {n}")
+    hats = re.findall(r'<div class="rheo-panel-header\b', fsh)
+    if len(hats) != 2:
+        fail(f"frame-stack.html: expected two hats, found {len(hats)}")
+    stacks = scroll_children(fsh)
+    kids = stacks[0] if stacks else []
+    if [a.get("data-panel") for _, a in kids] != ["0", "0", "1", "1"]:
+        fail(f"frame-stack.html: not a flat run of two panels: {kids}")
+
+# 6i. `--rheo-panel-top` BELONGS TO THE STACK. Two placed stacks on one page
+#     would fight over a value written on `<body>`, so no page may carry it in
+#     an inline style there. (The runtime half is in the geometry probe.)
+for name in sorted(os.listdir(H)):
+    if not name.endswith(".html"):
+        continue
+    h = open(os.path.join(H, name)).read()
+    if re.search(r'<body[^>]*style="[^"]*--rheo-panel-top', h):
+        fail(f"{name}: --rheo-panel-top is set inline on <body>")
 
 # 6b. DEEP LEVELS ARE TREE LEVELS. `nested.html` uses three heading depths.
 #     Dropping the third silently omitted every `===`, leaving those sections
@@ -390,7 +508,8 @@ else:
         leaked = sorted(
             n
             for n in z.namelist()
-            if n.endswith((".xhtml", ".html")) and b"rheo-contents-panel" in z.read(n)
+            if n.endswith((".xhtml", ".html"))
+            and any(k in z.read(n) for k in (b"rheo-contents-panel", b"rheo-stack"))
         )
     if leaked:
         fail(f"contents-box markup leaked into the EPUB: {leaked}")
@@ -508,7 +627,7 @@ PY
   # The reserved element is `body` (the default `reserve:`); its content box is
   # the border box less border and padding on the side the panel is on.
   title=$(probe nested.html '
-    const a = q(".rheo-panel-aside").getBoundingClientRect();
+    const a = q(".rheo-stack").getBoundingClientRect();
     const b = q("body").getBoundingClientRect(), c = getComputedStyle(q("body"));
     const cl = b.left + parseFloat(c.borderLeftWidth) + parseFloat(c.paddingLeft);
     const cr = b.right - parseFloat(c.borderRightWidth) - parseFloat(c.paddingRight);
@@ -517,7 +636,9 @@ PY
       gap: a.left - cr,
       leftSpace: cl,
       rightSpace: innerWidth - a.right,
-      maxHeight: parseFloat(getComputedStyle(q(".rheo-contents-list")).maxHeight) || 0,
+      maxHeight: parseFloat(getComputedStyle(q(".rheo-stack-scroll")).maxHeight) || 0,
+      bodyTop: document.body.style.getPropertyValue("--rheo-panel-top"),
+      stackTop: q(".rheo-stack").style.getPropertyValue("--rheo-panel-top"),
       titleLeft: q(".rheo-panel-title").getBoundingClientRect().left,
       numLeft: q(".rheo-contents-list > .rheo-contents-item > .rheo-contents-link .rheo-contents-num").getBoundingClientRect().left,
     };')
@@ -532,15 +653,16 @@ def chk(ok, msg):
     global bad
     if not ok:
         print('FAIL: nested.html: ' + msg); bad = True
-chk(abs(d['width'] - 288) <= 1, f'aside should be 288px wide, got {d[\"width\"]}')
+chk(abs(d['width'] - 288) <= 1, f'stack should be 288px wide, got {d[\"width\"]}')
 chk(abs(d['gap'] - 40) <= 2, f'gap to the column should be 40px, got {d[\"gap\"]}')
 chk(abs(d['leftSpace'] - d['rightSpace']) <= 4,
     f'column and box are not one centred group: {d[\"leftSpace\"]}px left, {d[\"rightSpace\"]}px right')
-chk(0 < d['maxHeight'] <= 360, f'list max-height should be at most 360px (40vh), got {d[\"maxHeight\"]}')
+chk(0 < d['maxHeight'] < 900, f'the scroller should be capped below the 900px viewport, got {d[\"maxHeight\"]}')
+chk(d['bodyTop'] == '', f'--rheo-panel-top was written on body: {d[\"bodyTop\"]}')
 chk(abs(d['titleLeft'] - d['numLeft']) <= 2,
     f'title should start on the number column: title {d[\"titleLeft\"]}, number {d[\"numLeft\"]}')
 if not bad:
-    print('  nested.html: box 288px wide, 40px from the column, centred with it, list capped, title on the number column')
+    print('  nested.html: stack 288px wide, 40px from the column, centred with it, scroller capped, title on the number column')
 sys.exit(1 if bad else 0)
 " "$title" || fail=1
   fi

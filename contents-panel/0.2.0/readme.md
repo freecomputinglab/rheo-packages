@@ -22,16 +22,27 @@ top-level row filling while its own subsections scroll past.
 
 ## What it emits
 
-A `<nav class="rheo-panel-box rheo-contents-box">` inside an
-`<aside class="rheo-panel-aside rheo-contents-aside">`, plus one empty
-`<div class="rheo-contents-anchor" id="...">` before each entry to scroll to.
+A stack holding the page's own panel, plus one empty
+`<div class="rheo-contents-anchor" id="...">` before each entry to scroll to:
+
+```html
+<aside class="rheo-stack">
+  <nav class="rheo-stack-scroll" aria-label="Contents">
+    <div class="rheo-panel-header rheo-contents-hat" id="rheo-stack-1-hat-0" data-panel="0">…</div>
+    <div class="rheo-panel-body rheo-contents-box" data-panel="0" role="group"
+         aria-labelledby="rheo-stack-1-hat-0"><ol class="rheo-contents-list">…</ol></div>
+  </nav>
+</aside>
+```
+
 Under `separator: idea` there is no anchor: a row links to the idea's own id
 (`#idea:26w38-rheo`), which rookery already puts on its heading.
 
-**Two prefixes, on the same two elements.** `rheo-panel-*` is the frame — the
-aside's position, the two rules, the hat, the title, the arrow — and
-`rheo-contents-*` is the list. A project's own layout rules belong on the
-first, which is also all a bare `frame` emits; see *The frame on its own*.
+**Three prefixes.** `rheo-stack-*` is the one placed box and its scroller,
+and a project's own layout rules belong on `.rheo-stack`. `rheo-panel-*` is
+the frame of each panel in it — the two rules, the hat, the title, the arrow —
+which is also all a bare `frame` emits; see *The frame on its own*.
+`rheo-contents-*` is the list. See *Stacks* for more than one panel.
 
 **The document is not wrapped in anything**, and that is not a stylistic
 choice. `#show: contents` at the top of a vertebra composes *outside* the
@@ -42,7 +53,7 @@ allowed inside of containers"*. Measured against waterline's weeknotes: a flex
 wrapper, the obvious layout, fails the compile for every vertebra whose
 template sets a document title, which is most of them.
 
-So the box is a *sibling* of the page's content, `position: fixed`, and
+So the stack is a *sibling* of the page's content, `position: fixed`, and
 `reserve:` pads the page to keep clear of it. The padding is the box's room:
 the script measures the reserved element's content edge on the panel's side and
 seats the box one `--rheo-panel-gap` beyond it, so an element that centres
@@ -122,59 +133,109 @@ at. In rookery mode the script copies that length and the padding across
 8.8px hat against the idea's 12.7px, since the idea's box is set larger than
 the panel.
 
-One size governs the whole panel: `--rheo-panel-font-size`, set on the box
-so the header, the numbers and the labels all inherit it. In rookery mode it
+One size governs the whole stack: `--rheo-panel-font-size`, set on the
+scroller so every hat, number and label inherits it. In rookery mode it
 takes `--idea-label-size`, so the panel is sized as an idea's hat is.
 
 ## The frame on its own
 
-That shape is a function, and `contents` is one caller of it:
+That shape is a function, and `contents` is one caller of it. A frame is a
+panel, and a panel is drawn by putting it in a stack:
 
 ```typst
-#import "@rheo/contents-panel:0.2.0": frame
+#import "@rheo/contents-panel:0.2.0": frame, stack
 
-#frame(cap-text: "about the author")[
+#stack(frame(cap-text: "about the author")[
   Prose the page hands it, rather than a list the package derived.
-]
+])
 ```
 
 The reason to want it is that every fiddly part of this package is in the
-frame, not the list: the hat's lift, the corner it makes with the left rule,
-the negative margin pulling it back over that rule, the track that starts at
-the rule's tip. A project wanting a second panel beside its pages — an
-about-the-author note on a homepage, where a contents list has nothing to
-report — had to restate all of it and keep the copy in step.
+frame, not the list: the hat's height, the corner it makes with the left rule,
+the track that starts at the rule's tip. A project wanting a second panel
+beside its pages — an about-the-author note on a homepage, where a contents
+list has nothing to report — had to restate all of it and keep the copy in
+step.
 
-A bare frame has no rows, so `contents.js` leaves it alone after one thing:
-where it sits. That part is frame-level — see *Where it sits* — and the two
-selectors that drive it are `frame` arguments. Everything else the script does
-belongs to the list, and a panel that is not the page's contents reports none
-of it.
+`frame` returns a dictionary for `stack` to lay out — its hat and its body,
+built late because each carries the panel's index in its stack — not content,
+so a bare `#frame(..)` in markup is no longer a box. Where it sits is the
+stack's business; see *Where it sits*.
 
 | | |
 | --- | --- |
 | `cap-text` | the name on the hat, or `none` for no hat at all |
 | `top` | draw the jump-to-top arrow (default `false`) |
-| `aria-label` | the landmark's accessible name |
-| `element` | the tag the box is, inside the aside (default `div`) |
-| `side` | which edge the panel is pinned to, `right` (default) or `left` |
+| `aria-label` | the body's accessible name when it has no hat (with a hat, the body is `aria-labelledby` it) |
 | `rookery` | adopt `@rookery/core`'s `--idea-*` palette |
-| `offset-selector` | selector for the project's sticky header, if it has one |
-| `align-selector` | selector to line the panel up with before scrolling |
-| `aside-class` / `box-class` / `box-attrs` | what a caller hangs its own rules and data attributes on |
+| `aside-class` | the panel's own class, on both its hat and its body |
+| `box-class` / `box-attrs` | extra classes and attributes on the body |
+| `hat-class` | extra classes on the hat |
 
-`element` is `div` by default and `nav` for a contents box, which is what a
-list of links to the page's own sections is. A panel of prose emitted as a
-`nav` is a navigation landmark with no links in it, which is worse than no
-landmark at all.
-
-On the paged and EPUB targets a frame emits its body and nothing else — the
-hat and the rules are a pinned box's furniture, and there is nothing to pin on
-a page.
+On the paged and EPUB targets a stack emits each frame's body and nothing else
+— the hat and the rules are a pinned box's furniture, and there is nothing to
+pin on a page.
 
 `demo/rheo/content/frame.typ` is the worked example, asserted in `check.sh`:
 the frame comes out a frame, `cap-text` reaches the hat, and none of the list's
 classes ride along.
+
+## Stacks
+
+`stack(..panels)` is ONE placed box holding one or more panels, which scrolls
+on its own. Every placement argument lives on it — `side`, `reserve`,
+`breakpoint`, `offset-selector`, `align-selector`, `wrap`, with the meanings
+and defaults `contents` documents under *Arguments* — plus `aria-label`, the
+name of its `nav` landmark (default `"Contents"`). Its positional arguments are
+what `panel(..)` and `frame(..)` return, in order; `none`, such as a panel
+below its `min-entries`, is skipped, and a stack with nothing left emits
+nothing, not even its responsive rules.
+
+```typst
+#import "@rheo/contents-panel:0.2.0": frame, stack
+
+#stack(
+  frame(cap-text: "first")[Some prose.],
+  frame(cap-text: "second")[More prose.],
+  offset-selector: ".site-header",
+)
+```
+
+`contents` draws its page's panel inside a stack, and `before:` / `after:`
+put other panels above and below it: it calls
+`stack(..before, own, ..after, ..)` with every placement argument passed
+through, so a call with neither is a stack of one and looks as a 0.1.1 panel
+did. Only the page's own hat is the page-progress track.
+
+```typst
+#show: contents.with(
+  before: (panel(title: [Chapter one], href: <one>, entries: (..)),),
+  after: (panel(title: [Chapter three], min-entries: 0),),
+)
+```
+
+**The markup inside the scroller is flat**: each panel is its hat and then its
+body, as siblings, both carrying `data-panel="<index>"`, with no element for
+the panel itself. That is deliberate. A stack is going to pin each hat to the
+top or bottom edge of its scroller with `position: sticky`, so the hats of
+earlier panels pile at the top and later ones at the bottom, and a sticky
+element is clamped inside its parent: measured in
+`docs/spikes/contents-stack/`, hats inside a per-panel box float mid-stack.
+`display: contents` on a wrapper would also work, and was not taken for its
+accessibility quirks.
+
+The scroller's height is the stack's budget: the viewport less
+`--rheo-panel-top` and `--rheo-stack-bottom` (2rem), with
+`overscroll-behavior: contain` so a wheel at its ends does not scroll the
+page. `--rheo-stack-gap` (1.5rem) separates one panel's body from the next
+panel's hat. Every hat has an exact `border-box` height,
+`--rheo-panel-hat-height` (one line of title plus `--rheo-panel-hat-pad-top`
+and `--rheo-panel-hat-pad-bottom`), because placing hats means summing their
+heights.
+
+`demo/rheo/content/stack.typ` (three panels around a page's own) and
+`frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
+flatness by parsing the scroller's direct children.
 
 ## Colours
 
@@ -219,8 +280,9 @@ box by the route it already takes, since every variable defers to the
 project's before its own literal, wherever the project declares it.
 
 Geometry is tunable the same way: `--rheo-panel-width` (18rem), `-gap` (2.5rem),
-`-right`, `-top`, `-font-size`, plus the list's own `--rheo-contents-max-height`
-(40vh) and `-radius`.
+`-right`, `-top`, `-font-size`, `-hat-height`, the stack's `--rheo-stack-gap`
+(1.5rem) and `--rheo-stack-bottom` (2rem), and the list's
+`--rheo-contents-radius`.
 
 The breakpoint is **not** a variable, because a custom property cannot be used
 in an `@media` query. It is the `breakpoint:` argument, and the two rules keyed
@@ -228,8 +290,9 @@ to it are emitted per page into `<head>` rather than shipped in the stylesheet.
 
 ### `breakpoint: none`
 
-Emits no width-keyed CSS at all — not the rule that makes the panel static,
-not the one hiding the hat, not the one shortening the list, and not
+Emits no width-keyed CSS at all — not the rule that makes the stack static,
+not the one hiding the hats, not the one lifting the scroller's height cap,
+and not
 `reserve:`, which is width-keyed too. The project's own stylesheet owns all
 of it.
 
@@ -246,9 +309,9 @@ the number is needed twice again.
 
 ## On a phone it drops into the flow
 
-Below `breakpoint:` (default `64rem`) the panel stops being pinned and becomes
-an ordinary block above the article: `position: static`, full width, with a
-shorter list.
+Below `breakpoint:` (default `64rem`) the stack stops being pinned and becomes
+an ordinary block above the article: `position: static`, full width, and as
+tall as what it holds.
 
 The hat goes with it — on a phone the panel sits directly under the page's own
 title, where a hat would repeat that title and its rule would read as a stray
@@ -259,18 +322,20 @@ It used to be `display: none` there, which left a phone with no contents at
 all — only tolerable if something else on the page supplies them, and nothing
 generally does. A pinned rail genuinely cannot work at that width, there being
 no room beside the prose; but the markup is already in the right place to read
-as a block, because the aside is emitted BEFORE the document rather than after
+as a block, because the stack is emitted BEFORE the document rather than after
 it. So the same list becomes a short static contents above the article, which
 is the conventional shape on a phone anyway.
 
 ## Where it sits
 
 `position: fixed`, and the script publishes the offset as
-`--rheo-panel-top`. **This is the one part of the script every panel gets**,
-`frame` included: a pinned box has to clear whatever covers the top of the
-viewport, and CSS can measure neither that element nor the thing the panel is
-meant to line up with. Both arguments are therefore `frame`'s, and `contents`
-forwards them.
+`--rheo-panel-top` **on the stack** — not on `body`, where two placed stacks
+on one page would fight over the one value. **This is the one part of the
+script every stack gets**, a stack of bare frames included: a pinned box has
+to clear whatever covers the top of the viewport, and CSS can measure neither
+that element nor the thing the box is meant to line up with. Both arguments
+are therefore `stack`'s, and `contents` forwards them. The script runs once
+per stack, and tracks each panel's rows inside it.
 
 Measured on waterline's weeknotes index, whose about panel is a bare frame:
 before this, its hat cleared the header by a hand-written `calc()` restating
@@ -294,19 +359,19 @@ measured, and it rises and pins like a week's.
 `--rheo-panel-top-gap` (0.75rem) is the clearance between the header and
 the top of the hat, applied only while pinned — at rest the panel is aligned
 to the first section instead, and adding it there would break that alignment.
-The hat overhangs the box's top edge, so it is the hat and not the box's edge
-that has to clear the header.
+It is the stack's first hat that has to clear the header.
 
 ### Which side, and why that is not a text direction
 
-`side: left` moves the panel to the other edge. It is `frame`'s argument, so a
-bare frame takes it too, and `contents` forwards it *and* derives the side its
+`side: left` moves the stack to the other edge. It is `stack`'s argument, so a
+stack of bare frames takes it too, and it also decides the side its
 `reserve:` padding goes on — the side is stated once rather than once in Typst
 and again in the project's stylesheet. The offsets are `--rheo-panel-right`
 and `--rheo-panel-left`; only the one matching `side:` is read.
 
-What moves with it is the **frame**: the rule, the padding off that rule, the
-hat's negative margin and the page-progress track's inset. Those sit on the
+What moves with it is the **frame** of every panel: the rule, the padding off
+that rule, the end of the hat the rule sits on and the page-progress track's
+inset. Those sit on the
 edge facing away from the prose, so they mirror when the panel does.
 
 What does **not** move is the **list**. The subsection thread, the indent, the
@@ -427,9 +492,9 @@ have to happen at once — all of them mirroring `@rookery/core`'s own
 
 `@rookery/core` publishes its palette as inline custom properties on the
 `.idea-box` it wraps each idea in — `--idea-date-color`, `--idea-link-color`,
-`--idea-border-color`, `--idea-label-font`. In `separator: idea` mode the panel
-is emitted *inside* that box, so it already inherits them, and `frame`'s
-`rookery:` adds `.rheo-panel-rookery` to the aside so `contents.css` can map
+`--idea-border-color`, `--idea-label-font`. In `separator: idea` mode the stack
+is emitted *inside* that box, so it already inherits them, and a panel's
+`rookery:` adds `.rheo-panel-rookery` to its stack so `contents.css` can map
 them onto its own variables. The accent, the rules, the title and the row face all follow the
 rookery; the progress fill takes `--idea-link-color`, which is rookery's own
 hover wash of the accent and so is what the fill wants to be anyway.
@@ -439,10 +504,10 @@ names, every mapping keeps the package default as its fallback, and the class
 is absent off a rookery — where there is no theme to adopt.
 
 Where the panel is **not** inside an idea box, the script copies the `--idea-*`
-properties onto the aside from an idea that is on the page, since CSS cannot
-inherit sideways. Measured: on a weeknote the aside's parent is the week's own
+properties onto the stack from an idea that is on the page, since CSS cannot
+inherit sideways. Measured (on 0.1.1's aside, now the stack): on a weeknote its parent is the week's own
 `.idea-box` and the mapping resolves to the rookery's green, but on a
-rookery-minted page (`/ideas/<slug>`) the same aside has no idea box above it,
+rookery-minted page (`/ideas/<slug>`) the same element has no idea box above it,
 every lookup fell through, and the panel came out blue on a green site.
 
 #### Replayed in a preview or a window
@@ -473,7 +538,7 @@ colours stay as they are there.
 Two things this needs, both measured:
 
 - The container rules are two classes deep, so they beat a project's own
-  `body .rheo-panel-aside` pinning rule. A container is not a width, and
+  `body .rheo-stack` pinning rule. A container is not a width, and
   the viewport is still wide when the pane is not.
 - The windowed-echo guard has to be **relative**. The guard exists so a page's
   panel does not list ideas merely echoed onto it by a window; but a panel
@@ -484,7 +549,8 @@ Two things this needs, both measured:
 
 ## Arguments
 
-`contents`'s own; `frame`'s are in *The frame on its own* above.
+`contents`'s own; `frame`'s are in *The frame on its own* above. The
+placement arguments, from `breakpoint` down, are `stack`'s, passed through.
 
 | | |
 | --- | --- |
@@ -502,6 +568,8 @@ Two things this needs, both measured:
 | `reserve` | selector to pad on the panel's side (default `"body"`, `none` to opt out) |
 | `offset-selector` | selector for the project's sticky header, if it has one |
 | `align-selector` | selector to line the panel up with before scrolling |
+| `wrap` | function given the finished stack, to place it in a container of the caller's own; the stack then sits in the flow (needs `reserve: none`) |
+| `before` / `after` | arrays of other panels to stack above and below this page's own (see *Stacks*) |
 
 Row spacing between a number and its label is `--rheo-contents-num-gap`.
 
@@ -530,14 +598,14 @@ that page's sections.
 ```typ
 #import "@rheo/contents-panel:0.2.0": panel
 
-#panel(
+#stack(panel(
   title: "Chapter two",
   href: "two.html",
   entries: (
     (title: [Alpha], target: "#alpha", depth: 1, number: "1"),
     (title: [Beta], target: <beta>, depth: 2, number: "1.1"),
   ),
-)
+))
 ```
 
 `contents` takes the same array as `entries:`, which replaces its query. No
@@ -555,10 +623,12 @@ An entry is a dictionary `(title, target, depth, number, id)`; only `title`,
 | `number` | drawn in the number column, if present |
 | `id` | the id the row reports for itself (as `data-id`), set for a page's own entries |
 
-`panel(entries:, title:, href:, min-entries:, top:, aria-label:, rookery:)`
-returns the panel, or `none` with fewer than `min-entries` entries (default
-`1`; `0` draws a hat with no rows). With `href`, the hat's title is a link.
-Other named arguments (`side`, `offset-selector`, `wrapped`, ...) go to `frame`.
+`panel(entries:, title:, href:, min-entries:, top:, aria-label:, rookery:,
+page:)` returns the panel for a stack, or `none` with fewer than `min-entries`
+entries (default `1`; `0` draws a hat with no rows). With `href`, the hat's
+title is a link. `page: true` marks the page's own panel, whose hat is the
+page-progress track; `contents` sets it. Where the panel sits is the stack's
+business, so `panel` takes no placement arguments.
 
 The tree markup is the same for every kind of target:
 
@@ -612,6 +682,11 @@ The later 0.2.0 changes are listed here, one row per change.
 | Rows are nested `li > span.rheo-contents-link > a` in `ol.rheo-contents-list` | A stylesheet that assumed `.rheo-contents-list > a` (e.g. waterline's `:has(.rheo-contents-list > a:only-child)` rule hiding one-row panels) should use `min-entries: 2` instead |
 | `.rheo-contents-sub` is gone | Depth is `data-level` and nesting (`.rheo-contents-children`) |
 | `levels:` no longer flattens depth three and deeper into the second rung | Each level is a real tree level, so numbers can run `1.1.1` |
+| `.rheo-panel-aside` and `.rheo-panel-box` are replaced by `.rheo-stack` > `.rheo-stack-scroll` > hats and `.rheo-panel-body` siblings | Placement rules a site wrote for `.rheo-panel-aside` (e.g. `body .rheo-panel-aside`) now target `.rheo-stack`; rules on the box target `.rheo-panel-body`. `.rheo-contents-aside` is gone, and `.rheo-contents-box` is on the body |
+| `--rheo-panel-top` is set on `.rheo-stack`, not on `body` | Read it from the stack; a project rule that read it on `body` or on a wrapper of its own no longer sees it |
+| `frame`'s placement arguments (`side`, `offset-selector`, `align-selector`, `reserve-selector`, `wrapped`) moved to `stack`, and `element` is gone | Wrap frames in a stack: `#stack(frame(..), frame(..), offset-selector: ..)`. A bare `#frame(..)` no longer draws anything |
+| `panel`'s `..frame-args` are gone | Pass placement to the `stack` the panel goes in |
+| `--rheo-contents-max-height` is gone | The stack's scroller is the height budget; tune it with `--rheo-stack-bottom` |
 
 ## Requirements
 

@@ -4,20 +4,20 @@
 // out for.
 //
 // This page holds that path down. `contents` is never called here, so nothing
-// on it is derived from the spine: no rows, no anchors, no script. What it
-// asserts is that the frame alone still comes out a frame — the aside, the box,
-// the hat with `cap-text` on it — and that none of the list's classes or
+// on it is derived from the page: no rows, no anchors. What it asserts is that
+// the frame alone, in a stack of one, still comes out a frame — the stack, the
+// body, the hat with `cap-text` on it — and that none of the list's classes or
 // attributes appear, since a panel carrying half of them would be styled by
 // half the stylesheet and picked up by a script with nothing to do to it.
 #set document(title: "Frame only")
-#import "@rheo/contents-panel:0.2.0": frame
+#import "@rheo/contents-panel:0.2.0": frame, stack
 
 = A frame around anything
 
-#frame(cap-text: "about the author")[
+#stack(frame(cap-text: "about the author")[
   Written by nobody in particular, which is the point: this panel's content is
   prose the page hands it, not a list the package derived.
-]
+])
 
 == What it shares with a contents box
 

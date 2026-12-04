@@ -50,8 +50,9 @@
 //
 // Re-exported, so `frame` is importable from this package's entrypoint and a
 // project can take the box's shape without its list — see `panel.typ`, which
-// owns everything the two halves share.
-#import "panel.typ": frame
+// owns everything the two halves share. A frame is a panel, drawn by `stack`
+// below.
+#import "panel.typ": frame, _classes
 
 // ---- Text extraction -----------------------------------------------------
 
@@ -436,6 +437,9 @@
 // ANOTHER page by passing that page's sections as data. `contents` draws its
 // own rows through this.
 //
+// Like `frame`, which it is built on, it returns a PANEL for `stack` to lay
+// out, not a finished box: `stack(panel(..), panel(..))`.
+//
 // `entries` — an array of dictionaries
 //   `(title: content | str, target: str | label, depth: int, number: content
 //   | str | none, id: str | none)`; only `title`, `target` and `depth` are
@@ -447,14 +451,14 @@
 //   `number` is drawn in the number column, `id` is reported as `data-id`.
 // `title` — the hat's text, or `none` for no hat.
 // `href` — when given, the hat's title links there ("go to that page").
-// `min-entries` — with fewer entries than this the panel is `none`.
-//   `0` draws a hat with no rows.
+// `min-entries` — with fewer entries than this the panel is `none`, which
+//   `stack` skips. `0` draws a hat with no rows.
 // `top` — the jump-to-top arrow in the hat.
-// `aria-label` — the landmark's name; `auto` is "Contents".
+// `aria-label` — the body's name when it has no hat; `auto` is "Contents".
 // `rookery` — adopt the rookery's `--idea-*` palette (see `frame`).
-// Any other named argument (`side`, `element`, `offset-selector`,
-//   `align-selector`, `reserve-selector`, `aside-class`, `box-class`,
-//   `box-attrs`, `wrapped`) goes to `frame`; the element defaults to `nav`.
+// `page` — this is the page's OWN panel, so its hat is also the
+//   page-progress track. `contents` sets it on the panel it draws; a panel of
+//   another page reports no progress through this one.
 #let panel(
   entries: (),
   title: none,
@@ -463,24 +467,188 @@
   top: false,
   aria-label: auto,
   rookery: false,
-  ..frame-args,
+  page: false,
 ) = {
   if entries.len() < min-entries { return none }
   let levels = _levels(entries)
   let cap = if title != none and href != none { link(href, title) } else { title }
-  let fa = (element: "nav") + frame-args.named()
   frame(
     cap-text: cap,
     top: top,
     aria-label: if aria-label == auto { "Contents" } else { aria-label },
     rookery: rookery,
-    ..fa,
+    box-class: "rheo-contents-box",
+    hat-class: if page { "rheo-contents-hat" },
     if entries.len() > 0 {
       _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list")
-    } else {
-      html.elem("ol", attrs: (class: "rheo-contents-list"))
     },
+  ) + (paged: none)
+}
+
+// ---- The stack -------------------------------------------------------------
+//
+// ONE PLACED BOX holding one or more panels, which scrolls on its own. Every
+// placement behaviour this package has lives here and nowhere else: a panel
+// says what it is, and the stack says where it goes.
+//
+//     #stack(frame(cap-text: "first")[..], frame(cap-text: "second")[..])
+//
+// THE MARKUP IS FLAT. `<aside class="rheo-stack">` is the positioned element,
+// `<nav class="rheo-stack-scroll">` inside it scrolls, and inside that each
+// panel is its hat and then its body, as SIBLINGS, both carrying
+// `data-panel="<index>"`:
+//
+//     aside.rheo-stack > nav.rheo-stack-scroll >
+//       div.rheo-panel-header[data-panel=0], div.rheo-panel-body[data-panel=0],
+//       div.rheo-panel-header[data-panel=1], div.rheo-panel-body[data-panel=1]
+//
+// A panel is not a wrapper element because a hat is going to be pinned to the
+// scroller's edges with `position: sticky`, and a sticky element is clamped
+// inside its parent: MEASURED in `docs/spikes/contents-stack/`, hats inside a
+// per-panel box float mid-stack. `display: contents` on a wrapper would also
+// work and was not taken, for its accessibility quirks.
+//
+// `..panels` — what `panel(..)` and `frame(..)` return, in order. `none`, such
+//   as a panel below its `min-entries`, is skipped. With no panels left the
+//   stack emits nothing at all, its responsive rules included.
+// `side`, `reserve`, `breakpoint`, `offset-selector`, `align-selector`, `wrap`
+//   — see `contents`, which passes its own straight through.
+// `aria-label` — the name of the scroller's `nav` landmark.
+#let stack(
+  ..panels,
+  side: right,
+  reserve: "body",
+  breakpoint: "64rem",
+  offset-selector: none,
+  align-selector: none,
+  wrap: none,
+  aria-label: "Contents",
+) = {
+  assert(
+    panels.named().len() == 0,
+    message: "@rheo/contents-panel: `stack` takes no named argument "
+      + repr(panels.named().keys()) + " — a panel's own options go to `panel` or `frame`",
   )
+  // Caught here rather than left to produce a stack that silently stays on the
+  // right: `side: "left"` (the string, which is the natural guess) and
+  // `side: start` (the logical alignment, which is the other one) are both
+  // wrong in a way nothing downstream would report.
+  assert(
+    side == left or side == right,
+    message: "@rheo/contents-panel: `side:` must be `left` or `right`, got " + repr(side),
+  )
+  assert(
+    wrap == none or type(wrap) == function,
+    message: "@rheo/contents-panel: `wrap` must be none or a function — got " + repr(wrap),
+  )
+  assert(
+    wrap == none or reserve == none,
+    message: "@rheo/contents-panel: `wrap` and `reserve` cannot be combined — a wrapped "
+      + "stack is in the flow and reserves nothing; pass `reserve: none`",
+  )
+  let ps = panels.pos().filter(p => p != none)
+  for p in ps {
+    assert(
+      type(p) == dictionary and p.at("rheo-panel", default: false) == true,
+      message: "@rheo/contents-panel: `stack` takes what `panel(..)` or `frame(..)` return — got "
+        + repr(p),
+    )
+  }
+  if ps.len() == 0 { return none }
+
+  // Both rules are emitted here rather than living in `contents.css` because
+  // both are keyed to `breakpoint:`, which cannot be a custom property —
+  // `@media (max-width: var(--x))` does not work in any browser. They are
+  // exact complements, so there is no width at which both apply.
+  let breakpoint-css = if breakpoint == none {
+    // `breakpoint: none` — THE PROJECT OWNS THE RESPONSIVE BEHAVIOUR. Nothing
+    // keyed to a width is emitted: not the rule that drops the stack into the
+    // flow, and not `reserve:`, which is also width-keyed and so cannot stand
+    // without it. The project then owns all four things this would have
+    // emitted: making the stack `static`, hiding the hats, lifting the
+    // scroller's height cap, and reserving the column.
+    ""
+  } else {
+    // BELOW THE BREAKPOINT THE STACK GOES BACK INTO THE FLOW, above the
+    // content, rather than disappearing — a pinned rail has no room beside the
+    // text on a phone, and the markup is already in the right place to read as
+    // an ordinary block, because the stack is emitted BEFORE the document.
+    (
+      "@media (max-width: " + breakpoint + ") {"
+        + " .rheo-stack { position: static; width: auto; max-width: none;"
+        + " margin: 0 0 1.5rem; }"
+        // NO HAT ON A PHONE. In the flow, directly under the page's own title,
+        // it repeats that title and the rule reads as a stray mark. The
+        // page-progress fill goes with it, and is no loss: a static block does
+        // not track scrolling.
+        + " .rheo-stack .rheo-panel-header { display: none; }"
+        // In the flow there is no viewport to budget against: the stack is as
+        // tall as what it holds.
+        + " .rheo-stack-scroll { max-height: none; overflow: visible; } }"
+    )
+    // Above it: keep the page's own content clear of the fixed stack. PADDED
+    // ON THE SIDE THE STACK IS ON. Parenthesised, because a `+` at the START
+    // of a line inside a code block is read as a unary plus.
+    if reserve != none {
+      (
+        "@media not all and (max-width: " + breakpoint + ") { " + reserve
+          + " { " + (if side == left { "padding-left" } else { "padding-right" })
+          + ": calc(var(--rheo-panel-width, 18rem)"
+          + " + var(--rheo-panel-gap, 2.5rem)); } }"
+      )
+    }
+  }
+
+  let attrs = (
+    class: _classes(
+      "rheo-stack",
+      // Only the non-default side gets a class: `.rheo-stack` already
+      // describes the right-hand stack.
+      if side == left { "rheo-panel-side-left" },
+      if ps.any(p => p.at("rookery", default: false)) { "rheo-panel-rookery" },
+    ),
+  )
+  // `wrap:` hands the stack to a container of the caller's own choosing, and
+  // `contents.css` drops a stack carrying this back into the flow.
+  if wrap != none { attrs.insert("data-rheo-panel-wrapped", "wrapped") }
+  // Read by `contents.js` off the stack.
+  if offset-selector != none { attrs.insert("data-offset-selector", offset-selector) }
+  if align-selector != none { attrs.insert("data-align-selector", align-selector) }
+  // The element `reserve:` pads is the room the stack sits in, so the script
+  // seats the stack against it. Only where this package emits that padding:
+  // under `breakpoint: none` the project owns the reservation.
+  if breakpoint != none and reserve != none { attrs.insert("data-reserve-selector", reserve) }
+
+  // Numbers the stacks, so every hat id is unique on its page.
+  let n = counter("rheo-contents-stack")
+  context if target() != "html" {
+    // Paged and EPUB targets get each panel's paged form — a frame's body, a
+    // list panel nothing — and no placement at all.
+    ps.map(p => p.at("paged", default: none)).filter(x => x != none).join()
+  } else {
+    n.step()
+    context {
+      let k = n.get().first()
+      // The CSS holds no `<` or `&`, so Typst's text escaping cannot corrupt
+      // it. Skipped under `breakpoint: none` rather than hoisting an empty
+      // `<style>` into the head.
+      if breakpoint-css != "" {
+        html.elem("rheo-head", html.elem("style", breakpoint-css))
+      }
+      let out = html.elem(
+        "aside",
+        attrs: attrs,
+        html.elem("nav", attrs: (class: "rheo-stack-scroll", "aria-label": aria-label), {
+          for (i, p) in ps.enumerate() {
+            let id = if p.hat != none { "rheo-stack-" + str(k) + "-hat-" + str(i) }
+            if p.hat != none { (p.hat)(i, id) }
+            (p.body)(i, id)
+          }
+        }),
+      )
+      if wrap != none { wrap(out) } else { out }
+    }
+  }
 }
 
 // ---- The show rule -------------------------------------------------------
@@ -560,11 +728,16 @@
 //   package emits per page instead of shipping in `contents.css`; keeping it
 //   out of the stylesheet also means an author-set breakpoint has no default
 //   rule at another width left over to fight with.
-// `side` — which edge the panel is pinned to, `right` (the default) or
-//   `left`. Forwarded to `frame`, which is where it is documented; the only
-//   thing it does HERE is pick the side `reserve:` pads, so the room made for
-//   the box is on the side the box is actually on. Stated once, in other
-//   words, rather than once in Typst and again in the project's stylesheet.
+// `side` — which edge the stack is pinned to, `right` (the default) or
+//   `left`. It mirrors the frame of every panel in the stack (see
+//   `contents.css`'s `side: left` block) AND picks the side `reserve:` pads,
+//   so the room made for the box is on the side the box is actually on.
+//   Stated once, in other words, rather than once in Typst and again in the
+//   project's stylesheet.
+//
+// THESE PLACEMENT ARGUMENTS — `breakpoint`, `side`, `reserve`,
+// `offset-selector`, `align-selector`, `wrap` — ARE `stack`'S, and `contents`
+// passes them through unchanged.
 // `reserve` — a CSS selector to pad on the side the panel is on, so the page's
 //   own content stays clear of the box. `"body"` by default, and `none` to opt
 //   out for a project whose layout already leaves a wide enough margin there.
@@ -589,12 +762,19 @@
 //   rises with it until it pins under the header — which is what `position:
 //   sticky` would do if the panel could be a column, and it cannot (see
 //   below).
-// `wrap` — a function applied to the finished panel (the aside) before it is
-//   emitted, so a caller can place the panel in a container of its own
-//   choosing instead of the package pinning it with `position: fixed`. When
-//   given, the aside carries `data-rheo-panel-wrapped` and the CSS drops it
-//   back into the flow, since its container now decides where it sits.
+// `wrap` — a function applied to the finished stack (the aside) before it is
+//   emitted, so a caller can place it in a container of its own choosing
+//   instead of the package pinning it with `position: fixed`. When given, the
+//   stack carries `data-rheo-panel-wrapped` and the CSS drops it back into the
+//   flow, since its container now decides where it sits.
+// `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
+//   and below this page's own, in order. `contents` draws its own panel and
+//   then `stack(..before, own, ..after, ..)`, passing every placement argument
+//   above straight through, so a call with neither draws a stack of one, which
+//   looks as a 0.1.1 panel did.
 #let contents(
+  before: (),
+  after: (),
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -612,24 +792,14 @@
   wrap: none,
   doc,
 ) = {
-  // Same check `frame` makes, for the reason given at the `reserve:` rule
-  // below: that rule uses `side` and is emitted on pages that build no frame.
-  assert(
-    side == left or side == right,
-    message: "@rheo/contents-panel: `side:` must be `left` or `right`, got " + repr(side),
-  )
   assert(
     entries == auto or type(entries) == array,
     message: "@rheo/contents-panel: `entries` must be `auto` or an array — got " + repr(entries),
   )
   assert(
-    wrap == none or type(wrap) == function,
-    message: "@rheo/contents-panel: `wrap` must be none or a function — got " + repr(wrap),
-  )
-  assert(
-    wrap == none or reserve == none,
-    message: "@rheo/contents-panel: `wrap` and `reserve` cannot be combined — a wrapped "
-      + "panel is in the flow and reserves nothing; pass `reserve: none`",
+    type(before) == array and type(after) == array,
+    message: "@rheo/contents-panel: `before` and `after` must be arrays of panels — got "
+      + repr(before) + " and " + repr(after),
   )
 
   // ---- Which headings are on THIS output page --------------------------
@@ -723,99 +893,21 @@
     doc
   }
 
-  // The panel, drawn by `panel`. Nothing about the hat, the rules, the arrow
-  // or where the panel sits is decided here — this function turns the page's
-  // own entries into the entry shape and hands the rest over.
-  let box-of(entries, heading-text) = panel(
-    entries: entries,
-    title: heading-text,
-    top: top,
-    aria-label: "Contents",
-    // A list of links to sections is navigation, so the box is a `nav`.
-    element: "nav",
+  // The page's own panel, drawn by `panel`, inside a stack drawn by `stack`.
+  // Nothing about the hat, the rules, the arrow or where the stack sits is
+  // decided here — this function turns the page's own entries into the entry
+  // shape and hands the rest over.
+  let stack-of(own) = stack(
+    ..before,
+    own,
+    ..after,
     side: side,
-    // In rookery mode the aside is emitted INSIDE the idea box it lists the
-    // sections of, so it inherits that box's inline `--idea-*` theme;
-    // `rookery:` adds the class `contents.css` maps them under.
-    rookery: rookery,
+    reserve: reserve,
+    breakpoint: breakpoint,
     offset-selector: offset-selector,
     align-selector: align-selector,
-    // The element `reserve:` pads is the room the box sits in, so the script
-    // seats the box against it. Only where this package emits that padding:
-    // under `breakpoint: none` the project owns the reservation.
-    reserve-selector: if breakpoint != none { reserve },
-    aside-class: "rheo-contents-aside",
-    box-class: "rheo-contents-box",
-    // Marks the aside for `contents.css`'s wrapped rule; `wrap` below decides
-    // the container the aside is emitted into.
-    wrapped: wrap != none,
+    wrap: wrap,
   )
-
-  // Both rules are emitted here rather than living in `contents.css` because
-  // both are keyed to `breakpoint:`, which cannot be a custom property — see
-  // its comment above. They are exact complements, so there is no width at
-  // which both apply.
-  let breakpoint-css = if breakpoint == none {
-    // `breakpoint: none` — THE PROJECT OWNS THE RESPONSIVE BEHAVIOUR. Nothing
-    // keyed to a width is emitted: not the rule that drops the panel into the
-    // flow, and not `reserve:`, which is also width-keyed and so cannot stand
-    // without it.
-    //
-    // The reason to want this is that the breakpoint cannot be a custom
-    // property — `@media (max-width: var(--x))` is illegal — so a project that
-    // also has its OWN width-keyed rules for the panel's column ends up
-    // stating the same number twice, once here and once in its stylesheet,
-    // with nothing to keep the two in step. Handing the whole decision to the
-    // stylesheet lets it live once, beside the column widths it is derived
-    // from. The project then owns all four things this would have emitted:
-    // making the panel `static`, hiding the hat, shortening the list, and
-    // reserving the column.
-    ""
-  } else {
-    // BELOW THE BREAKPOINT THE PANEL GOES BACK INTO THE FLOW, above the
-    // content, rather than disappearing.
-    //
-    // Hiding it was the first behaviour and left a phone with no contents at
-    // all, which is only tolerable if something else on the page supplies
-    // them — and nothing generally does. A pinned rail genuinely cannot work
-    // at that width, there being no room beside the prose for it; but the
-    // markup is already in the right place to read as an ordinary block,
-    // because `lib.typ` emits the aside BEFORE the document rather than after
-    // it. So the same list becomes a short static contents above the article,
-    // which is the conventional shape on a phone anyway.
-    (
-      "@media (max-width: " + breakpoint + ") {"
-        + " .rheo-panel-aside { position: static; width: auto; max-width: none;"
-        + " margin: 0 0 1.5rem; }"
-        // NO HAT ON A PHONE. The hat's whole job is to label a box floating
-        // beside the text; in the flow, directly under the page's own title,
-        // it repeats that title and the rule reads as a stray mark. The
-        // page-progress fill goes with it — it is drawn behind the title —
-        // and is no loss, since a static block does not track scrolling.
-        + " .rheo-panel-header { display: none; }"
-        // Shorter than the pinned rail, which is sized against the viewport it
-        // is fixed in; here the list is pushing the article down the page.
-        + " .rheo-contents-list { max-height: 50vh; } }"
-    )
-    // Above it: keep the page's own content clear of the fixed box. Without
-    // this a full-width article runs underneath it.
-    //
-    // Parenthesised, because a `+` at the START of a line inside a code block
-    // is read as a unary plus opening a new statement rather than as a
-    // continuation of the previous one.
-    if reserve != none {
-      // PADDED ON THE SIDE THE PANEL IS ON. `frame` also asserts on `side`,
-      // but not usefully for this rule: the frame is only built when the page
-      // has entries, and this rule is emitted either way, so the check has to
-      // happen here too for it to be reached on every page.
-      (
-        "@media not all and (max-width: " + breakpoint + ") { " + reserve
-          + " { " + (if side == left { "padding-left" } else { "padding-right" })
-          + ": calc(var(--rheo-panel-width, 18rem)"
-          + " + var(--rheo-panel-gap, 2.5rem)); } }"
-      )
-    }
-  }
 
   // ---- Why `doc` is NOT wrapped in anything -----------------------------
   //
@@ -846,14 +938,7 @@
       doc
     } else {
       region.step()
-      // The CSS holds no `<` or `&`, so Typst's text escaping cannot corrupt it.
-      // Skipped entirely under `breakpoint: none`, rather than hoisting an
-      // empty `<style>` into every page's head.
-      if breakpoint-css != "" {
-        html.elem("rheo-head", html.elem("style", breakpoint-css))
-      }
-      // Inside the brackets, so `resolve()` sees this page. An empty page gets
-      // no aside at all rather than an empty one.
+      // Inside the brackets, so `resolve()` sees this page.
       context {
         let list = if entries == auto {
           let r = resolve()
@@ -875,17 +960,26 @@
         } else {
           entries
         }
-        // An empty page gets no aside at all rather than an empty one.
-        if list.len() > 0 {
-          let heading-text = if title == auto {
-            let t = document.title
-            if t == none { "contents" } else { t }
-          } else {
-            title
-          }
-          let box = box-of(list, heading-text)
-          if wrap != none { wrap(box) } else { box }
+        let heading-text = if title == auto {
+          let t = document.title
+          if t == none { "contents" } else { t }
+        } else {
+          title
         }
+        // An empty page has no panel of its own (`panel` returns `none` below
+        // one entry), and a stack with nothing else in it emits nothing at
+        // all rather than an empty box.
+        stack-of(panel(
+          entries: list,
+          title: heading-text,
+          top: top,
+          // In rookery mode the stack is emitted INSIDE the idea box it lists
+          // the sections of, so it inherits that box's inline `--idea-*`
+          // theme; `rookery:` adds the class `contents.css` maps them under.
+          rookery: rookery,
+          // The page-progress track is this panel's hat, and no other's.
+          page: true,
+        ))
       }
       body
       region.step()
