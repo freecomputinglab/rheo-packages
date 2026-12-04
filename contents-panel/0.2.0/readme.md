@@ -239,7 +239,7 @@ heights.
 Every hat is `position: sticky` at both ends of the scroller, so the hats of
 earlier panels pile at its top and later ones at its bottom while the current
 panel's rows scroll between them; see *A book* below for that and for what
-`stack`'s `compress`, `follow` and `focal` do.
+`stack`'s `compress`, `follow`, `focal` and `live` do.
 
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
@@ -268,7 +268,9 @@ current hat has an accent outline — in a stack of several only, since a stack
 of one has nothing to tell it from and keeps the plain hat it had in 0.1.1. An
 unread hat's title is faint. The page's own panel, drawn by `contents`, is
 `"current"` unless `state:` says otherwise. Only rows whose targets are on this
-page track scroll progress, so another page's panel stays as drawn.
+page track scroll progress, so another page's panel stays as drawn. In a live
+stack (below) every panel's targets are on this page, and only the current
+panel's rows track it; the others' are drawn passed (read) or plain (unread).
 
 **Folding a panel.** `open: auto` (the default) is open when `state` is
 `"current"` or `none` and folded otherwise; `true` and `false` force it. A
@@ -296,7 +298,8 @@ frame, so nothing animates in on load, and under `prefers-reduced-motion` rows
 snap open and shut. `--rheo-contents-fold-time` (`0.25s`) is the duration.
 
 **Sticky hats.** Each hat's `top` is the summed height of the hats before it
-and its `bottom` of those after, written at build time as counts
+and its `bottom` of those after, written at build time (and, in a live stack,
+rewritten by the script on each switch) as counts
 (`--rheo-panel-hats-before`, `--rheo-panel-strips-before` and the `-after`
 pair, inline on the hat) and multiplied out in CSS against the two exact
 heights, `--rheo-panel-hat-height` and `--rheo-panel-strip-height`. No script
@@ -308,6 +311,8 @@ panels from the current one into a strip, `--rheo-panel-strip-height` (`6px`)
 tall, its title hidden. Hovering shows the title from its `data-label`, hung
 from the strip's top for an earlier panel and its bottom for a later one, so it
 never clips at the scroller's edge. Without a current panel nothing is a strip.
+Strips too are written at build time, and follow the current panel in a live
+stack.
 
 **Following.** The stack scrolls itself to hold the active row on a focal line,
 `stack(focal: 0.33)` of the way down the scroller, easing a fraction of the way
@@ -317,6 +322,40 @@ resumes it. `follow: false` turns following off. Either way, when rows above
 the one being held open or close, the stack's scroll is corrected every frame
 so that row does not move: the active row, or while paused the topmost row in
 view. The spike measured a 143px jump without that correction.
+
+**A whole book on one page: `live`.** A book whose every chapter is printed
+on one page has no build-time current panel: which one is current depends on
+where the reader is. `stack(live: true)` (and `contents`'s) hands that to the
+script.
+
+```typst
+#stack(
+  panel(title: [One], href: <c1>, page: true, fold: 2, entries: (..)),
+  panel(title: [Two], href: <c2>, fold: 2, entries: (..)),
+  panel(title: [Three], href: <c3>, fold: 2, entries: (..)),
+  compress: 1,
+  live: true,
+)
+```
+
+Each panel owns the part of the page from its START to the next panel's
+start. Its start is the element its hat's `href` points at, when that is a
+same-page `#id`, and otherwise its first row's target; a panel with neither
+owns no part and is never current. Panels are expected on the page in stack
+order: a panel whose start lies below the next panel's is given no part
+rather than reordered. The current panel is the last whose start the reading
+position has passed, or the first while the reader is above them all. When it
+changes, one pass rewrites every panel: `data-state` becomes `read` before it,
+`current` on it and `unread` after; only it is open (a panel built with an
+explicit `open: true` or `false` keeps that); strips, the `before`/`after`
+sides and the four sticky-offset counts are recomputed by the same rule the
+build uses; and the page-progress hat (`.rheo-contents-hat`) moves to it, if
+any panel was built with `page: true` — otherwise a live stack draws no page
+progress. Only the current panel's rows are active or filling, its last
+section ending at the next panel's start. The build writes the same state for
+the top of the page — the panel marked `state: "current"`, or else the first —
+so the HTML is right before any script runs. A switch writes no url fragment
+and no history. `demo/rheo/content/one-book.typ` is the worked example.
 
 All of this runs in one `requestAnimationFrame` loop per stack, which polls the
 page's scroll position while it runs and stops when nothing is moving.
@@ -669,6 +708,7 @@ placement arguments, from `breakpoint` down, are `stack`'s, passed through.
 | `compress` | `stack`'s: panels either side of the current one that keep a full hat, or `none` (default) |
 | `follow` | `stack`'s: keep the active row on the focal line (default `true`) |
 | `focal` | `stack`'s: where that line is, as a fraction of the scroller's height (default `0.33`) |
+| `live` | `stack`'s: the script picks the current panel from the reading position, for a book on one page (default `false`; see *A book*) |
 
 Row spacing between a number and its label is `--rheo-contents-num-gap`.
 

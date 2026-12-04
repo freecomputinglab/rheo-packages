@@ -282,7 +282,12 @@
     // lead elsewhere (`other.html#x`), has nothing to track and is left as
     // markup. That is what keeps a read or unread panel static: only the
     // current page's panel has targets here.
+    //
+    // A LIVE stack (`stack(live: true)`) is the exception: a whole book on one
+    // page, so every panel's rows target this page, and only the CURRENT
+    // panel's take part — see "Live panels" below.
     const panels = [];
+    const bodySections = new Map();
     for (const body of aside.querySelectorAll(".rheo-panel-body")) {
       const sections = [];
       // The row is the `.rheo-contents-link` span around the `<a>`: state and
@@ -303,9 +308,121 @@
           });
         }
       }
+      bodySections.set(body, sections);
       if (sections.length > 0) panels.push(sections);
     }
     const tracked = panels.flat();
+
+    // ---- Live panels -------------------------------------------------------
+    //
+    // Under `data-live="true"` the current panel is the script's to decide:
+    // the one whose part of the page holds the reading position. A panel's
+    // part starts at the element its hat's `href` points at when that is a
+    // same-page `#id`, else at its first row's target, and runs to the next
+    // panel's start. A panel with neither has no part and is never current.
+    // Nothing here runs for a stack that is not live.
+    const live = aside.dataset.live === "true";
+    const compress = aside.dataset.compress !== undefined ? parseInt(aside.dataset.compress, 10) : null;
+    const stackPanels = [];
+    if (live) {
+      const byIndex = new Map();
+      for (const el of scroller.querySelectorAll(":scope > [data-panel]")) {
+        const i = parseInt(el.dataset.panel, 10);
+        if (!byIndex.has(i)) byIndex.set(i, { hat: null, body: null });
+        const p = byIndex.get(i);
+        if (el.classList.contains("rheo-panel-header")) p.hat = el;
+        else if (el.classList.contains("rheo-panel-body")) p.body = el;
+      }
+      for (const i of [...byIndex.keys()].sort((a, b) => a - b)) {
+        const { hat, body } = byIndex.get(i);
+        const sections = (body && bodySections.get(body)) || [];
+        const link = hat && hat.querySelector(".rheo-panel-title a[href]");
+        const href = link ? link.getAttribute("href") : "";
+        const target = href.length > 1 && href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+        // `open: true` or `false` the caller forced, which a switch leaves be.
+        const forced = (body || hat).dataset.open;
+        stackPanels.push({
+          hat,
+          body,
+          sections,
+          startEl: target || (sections.length > 0 ? sections[0].el : null),
+          forced: forced === "true" ? true : forced === "false" ? false : null,
+        });
+      }
+    }
+    // The page-progress track moves to the current hat only where the caller
+    // asked for one (`panel(page: true)`); otherwise a live stack draws none.
+    const pageHat = live && scroller.querySelector(".rheo-contents-hat") !== null;
+    // `-1` until the first update, which writes the switch whatever the build
+    // said, so the markup and the reading position agree from the first frame.
+    let currentPanel = -1;
+
+    // Where each hat sits relative to the current panel. MIRRORS `stack` IN
+    // `lib.typ`, which writes the same thing at build time: a hat more than
+    // `compress` panels from the current one is a strip, every other hat is
+    // `before` or `after` it, and the four offsets count the full hats and
+    // strips before and after each hat, excluding itself. Panels with no hat
+    // take no part. Change one, change both.
+    function placesFor(hasHat, current, compress) {
+      const xs = hasHat.map((has, i) => ({
+        has,
+        strip: has && compress !== null && current !== null && Math.abs(i - current) > compress,
+        side: current === null || i === current ? null : i < current ? "before" : "after",
+      }));
+      const count = (ys, strip) => ys.filter((y) => y.has && y.strip === strip).length;
+      return xs.map((x, i) => ({
+        ...x,
+        offsets: {
+          "hats-before": count(xs.slice(0, i), false),
+          "strips-before": count(xs.slice(0, i), true),
+          "hats-after": count(xs.slice(i + 1), false),
+          "strips-after": count(xs.slice(i + 1), true),
+        },
+      }));
+    }
+
+    // Each live panel's start, by the same `top()` the rows use, or `null`.
+    // PANELS ARE ASSUMED TO SIT ON THE PAGE IN STACK ORDER. A start below the
+    // next panel's breaks that, and such a panel is given no part rather than
+    // sorted into one: a reordered book is the caller's to fix.
+    function starts(top) {
+      const raw = stackPanels.map((p) => (p.startEl && rendered(p.startEl) ? top(p.startEl) : null));
+      return raw.map((s, i) => {
+        if (s === null) return null;
+        const next = raw.slice(i + 1).find((t) => t !== null);
+        return next !== undefined && s > next ? null : s;
+      });
+    }
+
+    const reduceMotion = () =>
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Set by a switch under reduced motion: the next follow step lands at once.
+    let snapFollow = false;
+
+    // ONE PASS writes everything a switch changes: states, folding, strips,
+    // sides, sticky offsets, and the page-progress hat.
+    function switchTo(cur, now) {
+      const places = placesFor(stackPanels.map((p) => p.hat !== null), cur, compress);
+      stackPanels.forEach((p, i) => {
+        const state = i < cur ? "read" : i === cur ? "current" : "unread";
+        const open = p.forced !== null ? p.forced : i === cur;
+        for (const el of [p.hat, p.body]) {
+          if (!el) continue;
+          el.dataset.state = state;
+          el.classList.toggle("rheo-panel-folded", !open);
+        }
+        if (!p.hat) return;
+        const x = places[i];
+        p.hat.classList.toggle("rheo-panel-strip", x.strip);
+        p.hat.classList.toggle("rheo-panel-before", x.side === "before");
+        p.hat.classList.toggle("rheo-panel-after", x.side === "after");
+        for (const [k, v] of Object.entries(x.offsets)) p.hat.style.setProperty("--rheo-panel-" + k, String(v));
+        if (pageHat) p.hat.classList.toggle("rheo-contents-hat", i === cur);
+      });
+      currentPanel = cur;
+      changedAt = now;
+      if (reduceMotion()) snapFollow = true;
+    }
 
     // The jump-to-top arrow works with no script; this only smooths it.
     for (const toTop of aside.querySelectorAll(".rheo-panel-top")) {
@@ -445,7 +562,8 @@
       // The header moves as the page scrolls until it sticks, so the stack's
       // offset is re-published here rather than only at load.
       setTop();
-      if (tracked.length === 0) return;
+      // A live stack switches panels by their hats' targets even with no rows.
+      if (tracked.length === 0 && !live) return;
 
       const scrollY = window.scrollY;
       const head = offsetBottom();
@@ -473,7 +591,26 @@
       // measured before anything about it changes.
       const marks = [];
       let deepest = null;
-      for (const sections of panels) {
+      // Live: only the current panel's rows, bounded at the next panel's
+      // start; every other panel's rows are cleared to plain.
+      let cur = -1;
+      let regionEnd = docHeight;
+      let scan = panels;
+      if (live) {
+        const s = starts(top);
+        for (let i = 0; i < s.length; i++) if (s[i] !== null && s[i] <= pos) cur = i;
+        if (cur < 0) cur = s.findIndex((x) => x !== null);
+        if (cur >= 0) {
+          const next = s.slice(cur + 1).find((x) => x !== null);
+          if (next !== undefined) regionEnd = next;
+        }
+        scan = cur >= 0 ? [stackPanels[cur].sections] : [];
+        for (const p of stackPanels) {
+          if (p === stackPanels[cur]) continue;
+          for (const section of p.sections) marks.push([section, false, false, 0]);
+        }
+      }
+      for (const sections of scan) {
         // A hidden row is not a section: it takes no part in the active-row or
         // progress tracking below, so a heading a consuming package hid does
         // not pin the reading position or count as passed.
@@ -483,7 +620,7 @@
           // A section runs until the next heading at the same depth or
           // shallower. That is what keeps a top-level heading active, and
           // still filling, while its own subsections scroll past.
-          let end = docHeight;
+          let end = regionEnd;
           for (let j = i + 1; j < visible.length; j++) {
             if (visible[j].level <= section.level) {
               end = top(visible[j].el);
@@ -502,12 +639,24 @@
       }
 
       const row = deepest ? deepest.link : null;
-      if (row !== activeRow) {
+      const switching = live && cur >= 0 && cur !== currentPanel;
+      if (row !== activeRow || switching) {
         // MEASURED BEFORE ITS CLASS IS ADDED and its path opens, so this
         // frame's compensation already covers the shift those cause. Without
         // it the first frame of every switch jumps.
+        //
+        // A live panel switch is the same, but its new row usually sits in a
+        // body that is folded until the switch opens it, and has no position
+        // to measure: that row is measured just after the switch is written
+        // and before its own classes, so compensation still covers its path
+        // opening and the loop eases it onto the focal line.
         activeRow = row;
-        if (!paused) measure(row);
+        const early = !switching || (row !== null && row.getClientRects().length > 0);
+        if (!paused && early) measure(row);
+        if (switching) {
+          switchTo(cur, now);
+          if (!paused && !early) measure(row);
+        }
         path = new Set();
         for (let li = deepest && deepest.item.parentElement.closest(".rheo-contents-item"); li; li = li.parentElement.closest(".rheo-contents-item")) {
           path.add(li);
@@ -577,8 +726,9 @@
         // rounds `scrollTop` to whole pixels would otherwise swallow the last
         // few steps and leave the row resting several pixels off its line.
         let step = err * EASE;
-        if (Math.abs(err) <= 0.5) step = err;
+        if (Math.abs(err) <= 0.5 || snapFollow) step = err;
         else if (Math.abs(step) < 1) step = Math.sign(err) * Math.min(1, Math.abs(err));
+        snapFollow = false;
         if (Math.abs(step) > 0.01) scroller.scrollTop = st + step;
         // A stack already at its end cannot scroll further, which is not
         // movement: near the end of a page the row rests below the line.

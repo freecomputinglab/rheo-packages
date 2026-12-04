@@ -534,6 +534,19 @@
 //   folding still never moves the row under them.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
+// `live` — for a whole book printed on ONE page (default `false`). The
+//   script, not the build, then decides which panel is current: the one whose
+//   part of the page holds the reading position. A panel's part runs from its
+//   START — the element its `href` points at when that is a same-page `#id`,
+//   else its first row's target — to the next panel's start; a panel with
+//   neither has none and keeps its build-time state. As the reader crosses
+//   into a panel's part it becomes current and opens, earlier panels turn
+//   read and fold, later ones unread and fold, and strips, sticky offsets and
+//   the page-progress hat follow. A panel forced `open: true` stays open.
+//   The build writes the same thing for the page's top: the panel with
+//   `state: "current"`, or the first, is current, with every state derived
+//   from it, so the HTML is right before any script runs. Emits
+//   `data-live="true"` and, with `compress`, `data-compress` on the stack.
 //
 // EVERY HAT IS STICKY AT BOTH ENDS. Its `top` is the summed height of the hats
 // before it and its `bottom` of those after, so earlier pages' hats pile at
@@ -548,6 +561,7 @@
   compress: none,
   follow: true,
   focal: 0.33,
+  live: false,
   reserve: "body",
   breakpoint: "64rem",
   offset-selector: none,
@@ -582,6 +596,7 @@
     message: "@rheo/contents-panel: `compress` must be none or a non-negative int — got " + repr(compress),
   )
   assert(type(follow) == bool, message: "@rheo/contents-panel: `follow` must be true or false — got " + repr(follow))
+  assert(type(live) == bool, message: "@rheo/contents-panel: `live` must be true or false — got " + repr(live))
   assert(
     type(focal) in (int, float) and focal >= 0 and focal <= 1,
     message: "@rheo/contents-panel: `focal` must be a number from 0 to 1 — got " + repr(focal),
@@ -598,12 +613,21 @@
 
   // Where each hat sits relative to the current panel, and whether it is a
   // strip. Panels with no hat take no part: they have no height to sum.
+  //
+  // `contents.js` RECOMPUTES ALL OF THIS for a live stack each time the
+  // current panel changes (its `placesFor`), by the same rule: change one,
+  // change both.
   let current = ps.position(p => p.at("state", default: none) == "current")
+  // A live stack's page loads at its top, so with no panel marked current
+  // the first is, and every state follows from that one.
+  if live and current == none { current = 0 }
   let places = ps.enumerate().map(((i, p)) => (
     has: p.hat != none,
     strip: p.hat != none and compress != none and current != none and calc.abs(i - current) > compress,
     side: if current == none or i == current { none } else if i < current { "before" } else { "after" },
-  ))
+  ) + if live {
+    (live: true, state: if i < current { "read" } else if i == current { "current" } else { "unread" })
+  } else { (:) })
   let count(xs, strip) = xs.filter(x => x.has and x.strip == strip).len()
   let places = places.enumerate().map(((i, x)) => x + (
     offsets: (
@@ -677,6 +701,10 @@
   // Read by `contents.js`'s follow loop. Only the non-defaults are written.
   if not follow { attrs.insert("data-follow", "false") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
+  if live {
+    attrs.insert("data-live", "true")
+    if compress != none { attrs.insert("data-compress", str(compress)) }
+  }
   // Read by `contents.js` off the stack.
   if offset-selector != none { attrs.insert("data-offset-selector", offset-selector) }
   if align-selector != none { attrs.insert("data-align-selector", align-selector) }
@@ -708,7 +736,7 @@
           for (i, p) in ps.enumerate() {
             let id = if p.hat != none { "rheo-stack-" + str(k) + "-hat-" + str(i) }
             if p.hat != none { (p.hat)(i, id, place: places.at(i)) }
-            (p.body)(i, id)
+            (p.body)(i, id, place: places.at(i))
           }
         }),
       )
@@ -836,7 +864,7 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `focal` — the stack's, see `stack`.
+// `compress` / `follow` / `focal` / `live` — the stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
 //   then `stack(..before, own, ..after, ..)`, passing every placement argument
@@ -851,6 +879,7 @@
   compress: none,
   follow: true,
   focal: 0.33,
+  live: false,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -981,6 +1010,7 @@
     compress: compress,
     follow: follow,
     focal: focal,
+    live: live,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,

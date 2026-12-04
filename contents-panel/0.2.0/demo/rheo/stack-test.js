@@ -1,8 +1,11 @@
-// A runtime self-test for the stack on `book-2.html`, injected by `check.sh`
-// as the FIRST script in `<head>` of a copy of that page, so it runs before
-// `contents.js`. It scrolls the page in steps and writes what the stack did
-// into `<pre id="REPORT">` as JSON, which `check.sh` reads back through
-// `chromium --dump-dom` and asserts on.
+// A runtime self-test for the stack on `book-2.html` and, for a LIVE stack,
+// `one-book.html`, injected by `check.sh` as the FIRST script in `<head>` of
+// a copy of that page, so it runs before `contents.js`. It scrolls the page in
+// steps and writes what the stack did into `<pre id="REPORT">` as JSON, which
+// `check.sh` reads back through `chromium --dump-dom` and asserts on.
+//
+// The current panel is RE-QUERIED on every snapshot rather than found once:
+// on a live stack it changes as the page scrolls.
 //
 // Two things about headless Chromium under `--virtual-time-budget` shape this
 // (measured in `docs/spikes/contents-stack/`): it runs only one animation
@@ -22,12 +25,12 @@
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     await sleep(400);
     const scroller = document.querySelector(".rheo-stack .rheo-stack-scroll");
-    const current = scroller.querySelector('.rheo-panel-body[data-state="current"]');
+    const currentBody = () => scroller.querySelector('.rheo-panel-body[data-state="current"]');
     const hats = [...scroller.querySelectorAll(":scope > .rheo-panel-header")];
     const focal = () => scroller.clientHeight * 0.33;
     const offOf = (el) => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     const itemId = (li) => li.dataset.id;
-    const activeRow = () => {
+    const activeRow = (current) => {
       const rows = current.querySelectorAll(".rheo-contents-link.active");
       return rows.length ? rows[rows.length - 1] : null;
     };
@@ -40,7 +43,8 @@
     };
 
     function snap(y) {
-      const row = activeRow();
+      const current = currentBody();
+      const row = activeRow(current);
       const sr = scroller.getBoundingClientRect();
       const inner = sr.top + scroller.clientTop;
       const innerBottom = inner + scroller.clientHeight;
@@ -102,6 +106,45 @@
       steps: [],
     };
 
+    // A LIVE stack: which panel is current, as the page scrolls into chapter
+    // Two and back to the top.
+    if (scroller.closest(".rheo-stack").dataset.live === "true") {
+      const liveSnap = (y) => {
+        const bodies = [...scroller.querySelectorAll(":scope > .rheo-panel-body")];
+        const labelOf = (el) => {
+          const h = scroller.querySelector(`:scope > .rheo-panel-header[data-panel="${el.dataset.panel}"]`);
+          return h ? h.dataset.label : null;
+        };
+        const s = snap(y);
+        return {
+          y,
+          states: hats.map((h) => h.dataset.state || null),
+          labels: hats.map((h) => h.dataset.label),
+          open: bodies.filter((b) => !b.classList.contains("rheo-panel-folded")).map(labelOf),
+          activeRows: [...scroller.querySelectorAll(".rheo-contents-link.active")].map((r) => ({
+            panel: labelOf(r.closest(".rheo-panel-body")),
+            href: r.querySelector("a").getAttribute("href"),
+          })),
+          strips: hats.map((h) => h.classList.contains("rheo-panel-strip")),
+          pageHat: hats.filter((h) => h.classList.contains("rheo-contents-hat")).map((h) => h.dataset.label),
+          off: s.off,
+          focal: s.focal,
+        };
+      };
+      const elTop = (id) => document.getElementById(id).getBoundingClientRect().top + scrollY - 20;
+      report.live = { start: liveSnap(0) };
+      await go(elTop("c2-2"));
+      report.live.two = liveSnap("c2-2");
+      await go(0);
+      report.live.top = liveSnap(0);
+      report.stalled = stalled;
+      const pre = document.createElement("pre");
+      pre.id = "REPORT";
+      pre.textContent = JSON.stringify(report);
+      document.body.appendChild(pre);
+      return;
+    }
+
     // The page, top to bottom.
     const max = document.documentElement.scrollHeight - innerHeight;
     for (let y = 0; y <= max; y += 700) {
@@ -111,6 +154,7 @@
 
     // Then onto a depth-3 heading, arriving from a different section, so the
     // path that was open has to close.
+    const current = currentBody();
     const deep = [...current.querySelectorAll('.rheo-contents-item[data-level="3"]')];
     const target = deep[Math.floor(deep.length / 2)];
     const elOf = (li) => document.getElementById(li.dataset.id);

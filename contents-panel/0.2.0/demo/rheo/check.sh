@@ -35,7 +35,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html one-book.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -415,6 +415,33 @@ if b2 is not None:
     # The page's own rows target this page; the other books' rows another.
     if not re.search(r'href="book-1\.html#', b2) or not re.search(r'href="book-3\.html#', b2):
         fail("book-2.html: the other books' rows do not link to their pages")
+
+# 6k. A LIVE STACK, on one-book.html: a whole book on one page, whose stack
+#     is chapters One, Two, Three and a hat-only End. No panel is marked
+#     current, so the build makes the first current — the page loads at its
+#     top — and every other panel unread and folded, before any script runs.
+ob = read("one-book.html")
+if ob is not None:
+    if not re.search(r'<aside class="rheo-stack[^"]*"[^>]*\bdata-live="true"', ob):
+        fail("one-book.html: the stack carries no data-live=\"true\"")
+    if not re.search(r'<aside class="rheo-stack[^"]*"[^>]*\bdata-compress="1"', ob):
+        fail("one-book.html: the stack carries no data-compress=\"1\"")
+    kids = (scroll_children(ob) or [[]])[0]
+    hats = [a for _, a in kids if "rheo-panel-header" in classes(a)]
+    bodies = [a for _, a in kids if "rheo-panel-body" in classes(a)]
+    states = [a.get("data-state") for a in hats]
+    if states != ["current", "unread", "unread", "unread"]:
+        fail(f"one-book.html: hat states should be current, unread, unread, unread — got {states}")
+    if [a.get("data-state") for a in bodies] != states:
+        fail("one-book.html: a body's data-state differs from its hat's")
+    folded = [("rheo-panel-folded" in classes(a)) for a in bodies]
+    if folded != [False, True, True, True]:
+        fail(f"one-book.html: only the first body should be open, folded = {folded}")
+    # No live markup on a stack that is not live.
+    for page in ("book-2.html", "stack.html", "index.html"):
+        h = read(page)
+        if h is not None and ("data-live" in h or "data-open" in h):
+            fail(f"{page}: a stack that is not live carries live markup")
 
 # 6i. `--rheo-panel-top` BELONGS TO THE STACK. Two placed stacks on one page
 #     would fight over a value written on `<body>`, so no page may carry it in
@@ -827,6 +854,80 @@ PY
   fi
 else
   note "book-2.html: chromium not on PATH — fold and follow not checked"
+fi
+
+# 15. LIVE PANELS, on one-book.html, through `stack-test.js` as in 14: the
+#     whole book is on one page, and the script decides which panel is
+#     current. Asserted: scrolled onto a subheading of chapter Two, the hats
+#     read `read, current, unread` (End stays unread), only Two's body is
+#     open, and every active row in the whole stack is in Two — exactly one
+#     chain, the subheading and the chapter row enclosing it, which stays
+#     active while its children pass as in any stack; scrolled back to the
+#     top, One is current and open again, with no row of another panel
+#     active (none of One's either: its heading is below the line). Strips
+#     (`compress: 1`) and the page-progress hat follow the current panel.
+if command -v chromium >/dev/null 2>&1; then
+  live_copy="$H/_live_check.html"
+  python3 - "$H/one-book.html" "$live_copy" "$(realpath stack-test.js)" <<'PY'
+import sys
+src, dst, js = sys.argv[1:]
+s = open(src).read()
+open(dst, "w").write(s.replace("<head>", f'<head><script src="file://{js}"></script>', 1))
+PY
+  report=$(timeout 120 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+    --window-size=1440,900 --virtual-time-budget=30000 \
+    --dump-dom "file://$(realpath "$live_copy")" 2>/dev/null \
+    | python3 -c "
+import html, re, sys
+m = re.search(r'<pre id=\"REPORT\">(.*?)</pre>', sys.stdin.read(), re.S)
+print(html.unescape(m.group(1)) if m else '')
+")
+  rm -f "$live_copy"
+  if [ -z "$report" ]; then
+    note "one-book.html: stack-test.js wrote no report"
+  else
+    python3 - "$report" <<'PY' || fail=1
+import json, sys
+r = json.loads(sys.argv[1])
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print("FAIL: one-book.html: " + msg)
+        bad = True
+if "error" in r:
+    chk(False, "stack-test.js threw: " + r["error"])
+    sys.exit(1)
+if "live" not in r:
+    chk(False, "stack-test.js did not see a live stack")
+    sys.exit(1)
+L = r["live"]
+chk(L["start"]["labels"] == ["One", "Two", "Three", "End"], f"hats out of order: {L['start']['labels']}")
+for name, snap, states, open_, panel in (
+    ("at the top", L["start"], ["current", "unread", "unread", "unread"], ["One"], "One"),
+    ("in chapter Two", L["two"], ["read", "current", "unread", "unread"], ["Two"], "Two"),
+    ("back at the top", L["top"], ["current", "unread", "unread", "unread"], ["One"], "One"),
+):
+    chk(snap["states"] == states, f"{name} the hats should read {states}, got {snap['states']}")
+    chk(snap["open"] == open_, f"{name} only {open_} should be open, got {snap['open']}")
+    rows = snap["activeRows"]
+    chk(all(x["panel"] == panel for x in rows), f"{name} the active row should be in {panel}, got {rows}")
+    chk(snap["pageHat"] == [panel], f"{name} the page-progress hat should be {panel}'s, got {snap['pageHat']}")
+# The reading position is just past `c2-2`'s heading: that row is active,
+# and so is the chapter row enclosing it, and nothing else in any panel.
+chk([x["href"] for x in L["two"]["activeRows"]] == ["#c2", "#c2-2"],
+    f"in chapter Two the active rows should be exactly #c2 and #c2-2, got {L['two']['activeRows']}")
+# compress: 1 — a hat more than one panel from the current one is a strip.
+chk(L["two"]["strips"] == [False, False, False, True], f"in chapter Two only End should be a strip, got {L['two']['strips']}")
+chk(L["top"]["strips"] == [False, False, True, True], f"at the top Three and End should be strips, got {L['top']['strips']}")
+if not bad:
+    print("  one-book.html: live stack switched One -> Two -> One, active rows in the current panel only, strips and page hat followed"
+          + (f", {r['stalled']} stalled transitions started by hand" if r.get("stalled") else ""))
+sys.exit(1 if bad else 0)
+PY
+  fi
+else
+  note "one-book.html: chromium not on PATH — live panels not checked"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi

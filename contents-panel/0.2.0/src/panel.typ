@@ -86,12 +86,15 @@
 //     #stack(frame(cap-text: "about the author")[Some prose.])
 //
 // The keys are `rheo-panel` (a marker `stack` checks), `hat` (`none`, or
-// `(index, id, place: (:)) => content`), `body` (`(index, hat-id) =>
-// content`), `state`, `open`, `rookery`, and `paged`, what the panel is on a
+// `(index, id, place: (:)) => content`), `body` (`(index, hat-id, place: (:))
+// => content`), `state`, `open`, `rookery`, and `paged`, what the panel is on a
 // target that is not html. `place` is what the stack decided about the hat:
 // `strip` (draw it as a strip), `side` (`"before"` or `"after"` the current
 // panel, or `none`) and `offsets`, the counts of full hats and strips before
 // and after it, which `contents.css` turns into its sticky `top` and `bottom`.
+// A LIVE stack (`stack(live: true)`) also passes `live: true` and the
+// panel's `state` as the stack derived it, which then replaces the panel's
+// own for both parts; see `stack`.
 //
 // `cap-text` — the name on the hat, or `none` for no hat at all.
 // `label` — the hat's name as plain text, for `data-label` (a strip shows it
@@ -146,7 +149,22 @@
     message: "@rheo/contents-panel: `open` must be auto, true or false — got " + repr(open),
   )
   let is-open = if open == auto { state == none or state == "current" } else { open }
-  let folded = if is-open { none } else { "rheo-panel-folded" }
+  // What the stack decided wins over the panel's own state: a live stack
+  // derives every panel's state from which one is current (see `stack`).
+  let state-in(place) = place.at("state", default: state)
+  let folded-in(place) = {
+    let s = state-in(place)
+    let o = if open == auto { s == none or s == "current" } else { open }
+    if o { none } else { "rheo-panel-folded" }
+  }
+  // An `open:` the caller forced, written for a live stack's script, which
+  // otherwise folds every panel but the current one.
+  let forced(attrs, place) = {
+    if place.at("live", default: false) and type(open) == bool {
+      attrs.insert("data-open", if open { "true" } else { "false" })
+    }
+    attrs
+  }
   let name = if label != auto { label } else if cap-text == none { none } else { plain(cap-text) }
   (
     rheo-panel: true,
@@ -158,6 +176,8 @@
     paged: body,
     hat: if cap-text == none { none } else {
       (index, id, place: (:)) => {
+        let state = state-in(place)
+        let folded = folded-in(place)
         let strip = place.at("strip", default: false)
         let side = place.at("side", default: none)
         let attrs = (
@@ -174,6 +194,7 @@
         )
         if state != none { attrs.insert("data-state", state) }
         if name != none { attrs.insert("data-label", name) }
+        let attrs = forced(attrs, place)
         // THE HAT'S STICKY OFFSETS, as counts. Each is a pure function of
         // where the hat sits and how tall the hats around it are, so they are
         // written here and combined with the two height properties in
@@ -205,9 +226,11 @@
         })
       }
     },
-    body: (index, hat-id) => {
-      let attrs = (class: _classes("rheo-panel-body", box-class, aside-class, folded), "data-panel": str(index))
+    body: (index, hat-id, place: (:)) => {
+      let state = state-in(place)
+      let attrs = (class: _classes("rheo-panel-body", box-class, aside-class, folded-in(place)), "data-panel": str(index))
       if state != none { attrs.insert("data-state", state) }
+      let attrs = forced(attrs, place)
       if hat-id != none {
         attrs.insert("role", "group")
         attrs.insert("aria-labelledby", hat-id)
