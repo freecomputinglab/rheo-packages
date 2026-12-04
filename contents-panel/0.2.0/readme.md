@@ -265,8 +265,8 @@ prose, and inside a rookery window it is hidden with the hats.
 With `compress:` set, every hat further than that from the current panel
 shrinks to a strip. `strips: "bar"` (the default) draws it as a 6px grey bar
 whose title drops down on hover. `strips: "row"` (`contents` passes it
-through; the stack carries `data-strips="row"`) draws it as a slim row on the
-hat grey, about `1.35rem` tall, with the panel's title visible and clickable
+through; the stack carries `data-strips="row"`) draws it as a slim grey row (the
+folded hats' grey), about `1.35rem` tall, with the panel's title visible and clickable
 (its `href`) in the muted colour and a hairline between rows. The open panel's
 body is the white page background, so the grey rows are the closed panels and
 the open one stands out. On hover a row only darkens with a light wash of the
