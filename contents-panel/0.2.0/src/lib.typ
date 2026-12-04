@@ -544,6 +544,10 @@
 //   never offsets a sticky hat; a scrolling stack's height cap makes room for
 //   it. Emits `data-bar="true"`.
 // `bar-icon` — content shown before the label (e.g. `">_"`) or `none`.
+// `joined` — `false` (default) draws each panel as a box of its own with a gap
+//   between them. `true` draws the whole stack as ONE compact box: the bar (if
+//   any) is its header and every panel follows with no gap, separated by
+//   hairlines inside a single outer border. Emits `data-joined="true"`.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
 // `live` — for a whole book printed on ONE page (default `false`). The
@@ -583,6 +587,7 @@
   aria-label: "Contents",
   bar: none,
   bar-icon: none,
+  joined: false,
 ) = {
   assert(
     panels.named().len() == 0,
@@ -722,6 +727,7 @@
   if not follow { attrs.insert("data-follow", "false") }
   if not scroll { attrs.insert("data-scroll", "false") }
   if bar != none { attrs.insert("data-bar", "true") }
+  if joined { attrs.insert("data-joined", "true") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   if live {
     attrs.insert("data-live", "true")
@@ -910,7 +916,7 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` — the
+// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` — the
 //   stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
@@ -930,6 +936,7 @@
   live: false,
   bar: none,
   bar-icon: none,
+  joined: false,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -1064,6 +1071,7 @@
     live: live,
     bar: bar,
     bar-icon: bar-icon,
+    joined: joined,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,

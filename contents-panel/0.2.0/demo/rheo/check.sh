@@ -454,6 +454,16 @@ if st is not None:
         if h is not None and "data-scroll" in h:
             fail(f"{page}: a stack that scrolls carries data-scroll")
 
+# 6l2. `joined: true` on still.html: the stack carries data-joined="true" and no
+#      other page does.
+if st is not None:
+    if not re.search(r'<aside class="rheo-stack[^"]*"[^>]*\bdata-joined="true"', st):
+        fail("still.html: the stack carries no data-joined=\"true\"")
+    for page in ("one-book.html", "book-2.html", "stack.html", "index.html", "frame-stack.html"):
+        h = read(page)
+        if h is not None and "data-joined" in h:
+            fail(f"{page}: an unjoined stack carries data-joined")
+
 # 6m. `bar:` on still.html: exactly one bar, before the scroller, with its icon,
 #     label and top link; no other page has one.
 if st is not None:
@@ -1010,6 +1020,13 @@ for name in ("start", "two", "top"):
     S = r["live"][name]
     chk(S["scrollTop"] == 0, f"{name}: the scroller scrolled to {S['scrollTop']}")
     chk(S["overflowY"] == "visible", f"{name}: the scroller's overflow-y is {S['overflowY']}, not visible")
+# Joined: the bar sits flush on the first strip, and every pair of visible
+# scroller children touches.
+S = r["live"]["two"]
+chk(S["barBottom"] is not None and S["firstStripTop"] is not None, "joined: no bar or no strip to measure")
+if S["barBottom"] is not None and S["firstStripTop"] is not None:
+    chk(abs(S["barBottom"] - S["firstStripTop"]) <= 1, f"joined: bar bottom {S['barBottom']} vs first strip top {S['firstStripTop']}")
+chk(len(S["gaps"]) >= 3 and all(abs(g) <= 1 for g in S["gaps"]), f"joined: gaps between panels {S['gaps']}")
 if not bad:
     print("  still.html: scroll: false stack, Two current and open, the rest grey strips, scroller never scrolled")
 sys.exit(1 if bad else 0)

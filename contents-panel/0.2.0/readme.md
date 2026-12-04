@@ -260,6 +260,18 @@ for it (`--rheo-stack-bar-height`). Under `side: left` its accent edge faces the
 prose, and inside a rookery window it is hidden with the hats.
 `demo/rheo/content/still.typ` is the worked example.
 
+### `joined: true`, one compact box
+
+By default every panel is a closed box of its own, with `--rheo-stack-gap`
+between them and below the bar. `joined: true` (`contents` passes it through;
+the stack carries `data-joined="true"`) draws the whole stack as one box
+instead: the bar, if there is one, is its header, and every strip, folded hat
+and the open panel follows with no gap, separated only by a hairline inside a
+single outer border with one continuous accent edge. Reach for it in a book
+whose other panels are all strips (`compress: 0`), where the gaps between
+slivers read as clutter. Hat and strip heights are unchanged, so a joined
+`scroll: true` stack still pins its hats correctly.
+
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
 flatness by parsing the scroller's direct children.

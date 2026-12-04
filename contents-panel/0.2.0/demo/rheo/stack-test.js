@@ -129,6 +129,14 @@
           bgs: hats.map((h) => getComputedStyle(h).backgroundColor),
           scrollTop: scroller.scrollTop,
           overflowY: getComputedStyle(scroller).overflowY,
+          // Joined stacks: the bar's bottom edge, the first strip's top edge,
+          // and the gap between each pair of visible scroller children.
+          barBottom: document.querySelector(".rheo-stack-bar") ? document.querySelector(".rheo-stack-bar").getBoundingClientRect().bottom : null,
+          firstStripTop: scroller.querySelector(":scope > .rheo-panel-strip") ? scroller.querySelector(":scope > .rheo-panel-strip").getBoundingClientRect().top : null,
+          gaps: (() => {
+            const kids = [...scroller.children].filter((k) => getComputedStyle(k).display !== "none");
+            return kids.slice(1).map((k, i) => +(k.getBoundingClientRect().top - kids[i].getBoundingClientRect().bottom).toFixed(2));
+          })(),
           pageHat: hats.filter((h) => h.classList.contains("rheo-contents-hat")).map((h) => h.dataset.label),
           off: s.off,
           focal: s.focal,

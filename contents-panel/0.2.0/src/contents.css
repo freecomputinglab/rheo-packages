@@ -1109,3 +1109,69 @@
     transition: none !important;
   }
 }
+
+/* ---- Joined stacks (`stack(joined: true)`) -----------------------------
+   ONE COMPACT BOX. The bar (when present) is the header and every hat, body
+   and strip follows with no gap, inside one outer border: the 1px side rules
+   and the accent edge run unbroken down the column, and neighbours are
+   separated by a single 1px hairline. Every element keeps its own BOTTOM
+   border as that hairline and drops its top border, so nothing doubles. Hat
+   and strip heights stay exact (the top border's pixel goes back into the
+   hat's padding), so a joined `scroll: true` stack still pins correctly.
+   Specificity (0,3,0)+ so these beat the unjoined defaults and the
+   `side: left` mirror regardless of position. */
+.rheo-stack[data-joined="true"] {
+  --rheo-stack-bar-space: var(--rheo-stack-bar-height);
+}
+
+.rheo-stack[data-joined="true"] .rheo-panel-body + *,
+.rheo-stack[data-joined="true"] .rheo-panel-body.rheo-panel-folded + * {
+  margin-top: 0;
+}
+
+.rheo-stack[data-joined="true"] .rheo-stack-bar {
+  margin-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.rheo-stack[data-joined="true"] .rheo-stack-scroll > * {
+  border-top: 0;
+  border-radius: 0;
+}
+
+.rheo-stack[data-joined="true"] .rheo-stack-scroll > .rheo-panel-header {
+  padding-top: calc(var(--rheo-panel-hat-pad-top) + 1px);
+}
+
+/* Strips: 6px bar, filled, now inside the side rules. */
+.rheo-stack[data-joined="true"] .rheo-stack-scroll > .rheo-panel-strip {
+  border-left: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  border-right: 1px solid var(--rheo-panel-rule);
+  border-bottom: 1px solid var(--rheo-panel-rule);
+}
+
+.rheo-stack.rheo-panel-side-left[data-joined="true"] .rheo-stack-scroll > .rheo-panel-strip {
+  border-left: 1px solid var(--rheo-panel-rule);
+  border-right: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+}
+
+/* No bar: the first element carries the box's top edge and corners. */
+.rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > :first-child {
+  border-top: 1px solid var(--rheo-panel-rule);
+  border-radius: 3px 3px 0 0;
+}
+
+.rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > .rheo-panel-header:first-child {
+  padding-top: var(--rheo-panel-hat-pad-top);
+}
+
+/* The last element closes the box. (A trailing folded body is display: none,
+   so the last VISIBLE element is found by excluding it.) */
+.rheo-stack[data-joined="true"] .rheo-stack-scroll > :last-child,
+.rheo-stack[data-joined="true"] .rheo-stack-scroll > :nth-last-child(2):has(+ .rheo-panel-folded) {
+  border-radius: 0 0 3px 3px;
+}
+
+.rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > :only-child {
+  border-radius: 3px;
+}
