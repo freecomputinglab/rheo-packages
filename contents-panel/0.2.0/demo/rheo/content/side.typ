@@ -20,15 +20,14 @@
 
 = A panel on the left
 
-The frame mirrors: its rule sits on the right of the box, facing the prose,
-with the content padded off it from that side and the hat's own short rule
-meeting it at the corner.
+The box mirrors: its accent edge sits on the right, facing the prose, with
+the hairline on the left and the content padded off both.
 
 == What mirrors with it
 
-The frame's rule, the padding off that rule, the hat's negative margin and the
-page-progress track's inset. All four are side-axis: they describe the edge
-the box presents to the page.
+The accent edge, the hairline opposite it, and the page-progress track's
+inset. All three are side-axis: they describe the edge the box presents to
+the page.
 
 == What does not
 
