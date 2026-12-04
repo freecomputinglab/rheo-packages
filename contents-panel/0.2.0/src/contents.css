@@ -7,7 +7,7 @@
    THREE OBJECTS, THREE PREFIXES. `.rheo-stack-*` is the STACK: the one
    placed box (`aside.rheo-stack`) and the element inside it that scrolls
    (`nav.rheo-stack-scroll`). `.rheo-panel-*` and `--rheo-panel-*` are the
-   FRAME of each panel in it: the left and bottom rules, the hat, the title,
+   FRAME of each panel in it: the closed box, the hat, the title,
    the arrow — everything a project gets by calling `frame` around something
    else. `.rheo-contents-*` and `--rheo-contents-*` are the LIST: the rows,
    the numbers, the thread down the left of a group, the two progress fills.
@@ -78,30 +78,24 @@
      the first section instead, and adding this there would push it out of
      that alignment. */
   --rheo-panel-top-gap: 0.75rem;
-  /* Breathing room above the title INSIDE the hat. The page-progress track is
-     the hat's own background, so without this the fill starts flush against
-     the top of the letterforms. */
-  --rheo-panel-hat-pad-top: 0.25rem;
-  /* Below the title inside the hat. The hat's rule sits at the top of this
-     band, and the band overlaps the top of the panel's body, which is padded
-     by the same amount so its first row clears it. */
-  --rheo-panel-hat-pad-bottom: 0.35rem;
+  /* Above and below the title INSIDE the hat, between its 1px rules and the
+     line of text. The page-progress track is the hat's own background, so
+     without this the fill starts flush against the top of the letterforms. */
+  --rheo-panel-hat-pad-top: 0.3rem;
+  --rheo-panel-hat-pad-bottom: 0.3rem;
   /* THE HAT'S EXACT `border-box` HEIGHT. Exact rather than whatever the
      content comes to, because a stack places hats by summing their heights.
-     One line of title plus both pads, resolved where it is used, so the `em`
-     is the panel's own font size. */
-  --rheo-panel-hat-height: calc(1em + var(--rheo-panel-hat-pad-top) + var(--rheo-panel-hat-pad-bottom));
+     One line of title, both pads and the hat's own top and bottom 1px
+     borders, resolved where it is used, so the `em` is the panel's own font
+     size. Anything added to the hat's padding or borders belongs in here. */
+  --rheo-panel-hat-height: calc(1em + var(--rheo-panel-hat-pad-top) + var(--rheo-panel-hat-pad-bottom) + 2px);
   /* A STRIP'S EXACT HEIGHT: the hat of a panel more than `compress:` panels
      from the current one. Exact for the same reason the hat's is. */
   --rheo-panel-strip-height: 6px;
-  /* The hat: a short rule, then the title. `--rheo-panel-rule-width` is
-     its thickness and `--rheo-panel-pad` its length. */
+  /* The box's accent edge: its thickness, and the padding the hat and the
+     body keep off both sides. */
   --rheo-panel-rule-width: 2px;
-  --rheo-panel-pad: 0.5em;
-  /* The hat's rule length. Normally derived from the padding, but settable on
-     its own because an `em` here resolves against the PANEL's font size, which
-     need not be the font size the thing it is matching was drawn at. */
-  --rheo-panel-hat-width: calc(var(--rheo-panel-pad) + var(--rheo-panel-rule-width));
+  --rheo-panel-pad: 0.5rem;
   /* The title's face. Monospace by default — the title is a label on a rule,
      not prose, and it reads as one. */
   --rheo-panel-title-font: var(--mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -109,12 +103,14 @@
   /* Colour. Each one defers to a project variable before its own literal. */
   --rheo-panel-accent: var(--color-link, #2563eb);
   --rheo-panel-title-fg: var(--color-muted, #9ca3af);
-  --rheo-panel-bg: var(--rheo-panel-page-bg);
-  /* The frame: the box's left and bottom rules. Defaults to the accent rather
-     than to a neutral `--color-border`, because the frame is the same object
-     an idea's left rule is — a coloured edge marking the block, not a hairline
-     dividing it. */
-  --rheo-panel-border: var(--rheo-panel-accent);
+  /* The box's 1px border on its other three sides: a hairline, with the
+     accent kept for the one edge facing away from the prose. */
+  --rheo-panel-rule: color-mix(in srgb, currentColor 14%, transparent);
+  /* The body's background, a faint wash over the page. */
+  --rheo-panel-surface: color-mix(in srgb, currentColor 3%, transparent);
+  /* The hat's background for unread and folded hats. Opaque (mixed onto the
+     page colour), because hats are sticky and rows scroll under them. */
+  --rheo-panel-hat-surface: color-mix(in srgb, currentColor 5%, var(--rheo-panel-page-bg));
   /* The page's own background, which the box paints itself with. Wrong here
      and the box reads as a pale rectangle over the article. */
   --rheo-panel-page-bg: var(--color-bg, #ffffff);
@@ -133,7 +129,7 @@
 
   --rheo-contents-radius: 3px;
   /* Between a row's number and its label. */
-  --rheo-contents-num-gap: 0.6em;
+  --rheo-contents-num-gap: 0.35em;
   /* The row face. `inherit` by default, so the rows read as part of whatever
      the page is set in; the rookery block below points it at rookery's own
      label font. */
@@ -197,6 +193,13 @@
   max-height: calc(100vh - var(--rheo-panel-top) - var(--rheo-stack-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* NO SCROLLBAR: the bar covered the rows' fold arrows. The stack still
+     scrolls by wheel, touch and keyboard. */
+  scrollbar-width: none;
+}
+
+.rheo-stack-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 /* THE FADE UNDER A PINNED BOX. Once the box has pinned (`contents.js` adds
@@ -227,10 +230,9 @@
    WHICH SIDE OF THE PAGE, WHICH IS NOT WHICH WAY THE TEXT RUNS. These are two
    different axes and this package keeps them apart:
 
-     - THE FRAME is side-axis. Its rule, the padding off that rule and the hat
-       hanging over it all sit on the edge FACING AWAY FROM the prose, so they
-       mirror when the panel moves and stay put when the text direction
-       changes. That is this block.
+     - THE FRAME is side-axis. Its accent edge sits on the side FACING AWAY
+       FROM the prose, so it mirrors when the panel moves and stays put when
+       the text direction changes. That is this block.
      - THE LIST is text-axis. The subsection thread, the indent, the numbers'
        alignment and the fill direction all follow the reader's script, so they
        are written as logical properties further down and mirror under
@@ -267,33 +269,12 @@
    rather than beside each default it undoes further down: the whole of what
    `side: left` does should be readable in one place, and each of these is a
    descendant selector (0,2,0) against a bare-class default (0,1,0), so it wins
-   on specificity and its position in the file does not matter. */
-.rheo-panel-side-left .rheo-panel-body {
-  /* The rule moves to the edge facing AWAY from the prose, which is now the
-     right, and the content is padded off it from that side. */
-  border-left: none;
-  border-right: var(--rheo-panel-rule-width) solid var(--rheo-panel-border);
-  padding: var(--rheo-panel-hat-pad-bottom) var(--rheo-panel-pad) var(--rheo-panel-pad) 0;
-}
-
-/* The hat is a flex row of [rule][title]…[arrow]. Here the rule moves to the
-   END, so it still meets the frame's own rule at the corner, and the title
-   stays FIRST: [title]…[arrow][rule]. The title then starts at the body's left
-   edge, which is the rows' own, as it does on the right-hand panel.
-   `.rheo-panel-top`'s `margin-left: auto` pushes the arrow against the rule
-   either way. */
-/* The page-progress track still stops short of the hat's own rule, which is
-   now the RIGHT-hand end — so the track starts flush at the left instead of
-   being inset there. `background-size` already subtracts the rule's length, so
-   an offset of zero is what leaves the gap at the other end. The gradient's
-   own direction is NOT touched: it follows the text (see
-   `--rheo-contents-fill-dir`), and moving the panel does not move the text. */
-.rheo-panel-side-left .rheo-panel-header::before {
-  order: 1;
-}
-
-.rheo-panel-side-left .rheo-contents-hat {
-  background-position: 0 0;
+   on specificity and its position in the file does not matter. The accent
+   edge moves to the right, and the hairline takes the left. */
+.rheo-panel-side-left .rheo-panel-body,
+.rheo-panel-side-left .rheo-panel-header {
+  border-left: 1px solid var(--rheo-panel-rule);
+  border-right: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
 }
 
 /* ---- Adopting the rookery's theme --------------------------------------
@@ -317,7 +298,7 @@
    what the fill wants to be. */
 .rheo-panel-rookery {
   --rheo-panel-accent: var(--idea-date-color, var(--color-link, #2563eb));
-  --rheo-panel-border: var(--idea-border-color, var(--color-border, #e5e7eb));
+  --rheo-panel-rule: var(--idea-border-color, var(--color-border, #e5e7eb));
   --rheo-panel-title-fg: var(--idea-date-color, var(--color-muted, #9ca3af));
   --rheo-contents-rule: var(--idea-border-color, var(--color-muted, #9ca3af));
   --rheo-contents-fill: var(--idea-link-color, color-mix(in srgb, var(--rheo-contents-accent) 14%, transparent));
@@ -412,7 +393,7 @@
    Only windows. A search preview has its own ground and is not tinted, so
    the page-side colours are still the right way round there. */
 [data-rookery="window"] .rheo-stack {
-  --rheo-panel-bg: var(--idea-fold-color, var(--rheo-panel-page-bg));
+  --rheo-panel-surface: var(--idea-fold-color, var(--rheo-panel-page-bg));
   --rheo-contents-fill: var(--rheo-panel-page-bg);
   --rheo-contents-page-fill: var(--rheo-panel-page-bg);
 }
@@ -453,38 +434,27 @@
   scroll-margin-top: calc(var(--rheo-panel-top) + 1rem);
 }
 
-/* Painted with the page's own background rather than left transparent: a
-   project that opts out of `reserve:` has its article running underneath the
-   box, and text showing through the gaps between rows is unreadable. On a page
-   that does reserve the room, this is invisible. */
-/* FRAMED LIKE AN IDEA. `@rookery/core` draws a note as a left rule with the
-   content padded off it — `[data-rookery="box"] { border-left: var(--idea-rule-width)
-   solid var(--idea-border-color); padding-left: var(--idea-pad) }` — and the hat
-   hanging out over the top of that rule. The panel takes the same shape, plus a
-   bottom rule to close it off, since unlike an idea it has a definite end.
+/* A CLOSED BOX, drawn by the hat and the body together. A hairline on all
+   four sides and the accent on the edge facing away from the prose, rounded
+   at the corners. The hat carries the top and the top of the sides, the body
+   the rest of the sides and the bottom, so the two sit flush and read as one
+   box. The body is the hat's SIBLING, not its parent: the markup is flat so
+   that the hat can be sticky.
 
-   No `border-radius`: the rules are square on an idea and a rounded panel
-   beside square ideas reads as a different kind of object.
-
-   THE BODY IS THE HAT'S SIBLING, not its parent: its top edge is the hat's
-   rule, because the hat's bottom pad overlaps it (see `.rheo-panel-header`),
-   and its own top padding is that same pad, so the first row clears it. */
+   Painted over the page's own background, with the wash on top: a project
+   that opts out of `reserve:` has its article running underneath the box, and
+   text showing through the gaps between rows is unreadable. */
 .rheo-panel-body {
-  background: var(--rheo-panel-bg);
+  background-color: var(--rheo-panel-page-bg);
+  background-image: linear-gradient(var(--rheo-panel-surface), var(--rheo-panel-surface));
   /* Its own block formatting context, so nothing inside collapses a margin
      out through the top of the frame. */
   display: flow-root;
-  border-left: var(--rheo-panel-rule-width) solid var(--rheo-panel-border);
-  border-bottom: var(--rheo-panel-rule-width) solid var(--rheo-panel-border);
-  /* Padded on ONE side only, where the frame's rule is — the left here, and
-     the right under `side: left`, which mirrors this rule. Not on both:
-     the two progress fills — a row's, and the page's behind the title — are
-     backgrounds on elements that span the content box, so any right padding
-     stops them short of the frame and they no longer finish flush with the
-     right-hand end of the bottom rule. A symmetric inset was tried and reads
-     tidier while the bars are part-full, and wrong at the foot of the page,
-     which is the moment they are meant to say "that is all of it". */
-  padding: var(--rheo-panel-hat-pad-bottom) 0 var(--rheo-panel-pad) var(--rheo-panel-pad);
+  border: 1px solid var(--rheo-panel-rule);
+  border-top: 0;
+  border-left: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  border-radius: 0 0 3px 3px;
+  padding: 0.35rem var(--rheo-panel-pad);
 }
 
 /* ONE PANEL'S BODY, THEN A GAP, THEN THE NEXT PANEL'S HAT (or body, for a
@@ -493,43 +463,42 @@
   margin-top: var(--rheo-stack-gap);
 }
 
-/* THE HAT, and it is the same object rookery draws on an idea: a short rule
-   running in from the left, then the name sitting on the end of it. Modelled
-   on `@rookery/core`'s `[data-rookery="tab"]` — a flex row whose `::before` is
-   a `border-top` as long as the card's padding — so that on a rookery the
-   panel and the ideas it lists wear the same hat rather than two different
-   headers.
+/* THE HAT is the top of the box: a header band with its own background and a
+   rule under it, the title at the start and the way back to the top at the
+   end. Its border-bottom is the rule between the band and the rows; folded or
+   body-less, it is the whole box and is closed and rounded all round (below).
 
-   No `border-bottom` under it: the rule IS the header's edge, and a second
-   line below the title would read as a box around the label. */
+   An EXACT height, so a stack can place hats by summing them: see
+   `--rheo-panel-hat-height`. */
 .rheo-panel-header {
-  /* Positioned, so it paints ABOVE the body that follows it: the body's
-     background would otherwise cover the bottom pad it overlaps, and with it
-     the foot of the page-progress track. */
+  /* Positioned, so it paints above the body that follows it. */
   position: relative;
   display: flex;
-  /* The rule sits at the BOTTOM of the hat's line box, so the title rests on
-     top of it. That is rookery's default idea hat. The weeknote's outermost
-     idea is a special case whose rule cuts through the middle of its label,
-     and the panel deliberately does not copy that one. */
-  align-items: flex-end;
-  /* NO GAP between the hat's rule and the title, so the title's first letter
-     starts where the rule ends. The rule is exactly as long as the body's rule
-     and padding, so the title lines up with the numbers under it. */
-  gap: 0;
+  align-items: center;
+  gap: 0.25rem;
   line-height: 1;
-  /* AN EXACT HEIGHT: one line of title and both pads. See
-     `--rheo-panel-hat-height`. */
   box-sizing: border-box;
   height: var(--rheo-panel-hat-height);
-  padding: var(--rheo-panel-hat-pad-top) 0 var(--rheo-panel-hat-pad-bottom);
+  padding: var(--rheo-panel-hat-pad-top) var(--rheo-panel-pad) var(--rheo-panel-hat-pad-bottom);
+  border: 1px solid var(--rheo-panel-rule);
+  border-left: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  border-radius: 3px 3px 0 0;
   color: var(--rheo-panel-title-fg);
-  /* THE HAT'S RULE IS THE TOP OF THE FRAME. The rule sits on the bottom of
-     the hat's content box, a pad above its bottom edge, so pulling the next
-     element up by that pad puts the body's top edge exactly on the rule —
-     title on top of the rule, rule meeting the body's left border as a
-     corner, with no hairline between them. */
-  margin-bottom: calc(-1 * var(--rheo-panel-hat-pad-bottom));
+  background-color: var(--rheo-panel-hat-surface);
+}
+
+/* A hat with no open body under it is the whole box: all four corners. Its
+   bottom border is already there. */
+.rheo-panel-header.rheo-panel-folded,
+.rheo-panel-header:not(:has(+ .rheo-panel-body)) {
+  border-radius: 3px;
+}
+
+/* THE TITLE STARTS ON THE ROWS' NUMBER COLUMN. The body keeps a quarter rem
+   of list padding and a row keeps 0.3rem of its own off the box's edge, so
+   the title is indented by the same, and only above a list. */
+.rheo-panel-header:has(+ .rheo-panel-body .rheo-contents-list) .rheo-panel-title {
+  margin-inline-start: calc(0.25rem + 0.3rem);
 }
 
 /* STICKY AT BOTH ENDS. Inside the scroller a hat sticks to whichever edge it
@@ -553,7 +522,6 @@
       + var(--rheo-panel-strips-after, 0) * var(--rheo-panel-strip-height)
   );
   z-index: 2;
-  background-color: var(--rheo-panel-page-bg);
 }
 
 /* A hat title with `href:` is a link, and must still read as the title: the
@@ -584,14 +552,27 @@
   color: var(--rheo-contents-accent);
 }
 
-/* CURRENT: an accent outline, and the title in the accent. Only in a stack of
-   several, where it tells the current page from the others: `contents` makes
-   every page's own panel current, and a stack of one has nothing to tell it
-   from, so it keeps the plain hat it had in 0.1.1. */
+/* CURRENT: filled with the accent, the operator chose a filled current hat
+   over the outline it had, and the title in the page colour as on a read hat.
+   Only in a stack of several, where it tells the current page from the
+   others: `contents` makes every page's own panel current, and a stack of one
+   has nothing to tell it from, so it keeps the plain hat it had in 0.1.1. */
 .rheo-stack-scroll > .rheo-panel-header[data-state="current"]:not(:first-child:nth-last-child(2)) {
-  color: var(--rheo-panel-accent);
-  outline: 1px solid var(--rheo-panel-accent);
-  outline-offset: -1px;
+  background-color: var(--rheo-panel-accent);
+  color: var(--rheo-panel-page-bg);
+}
+
+/* On a filled hat the page-progress wash is a wash of the PAGE colour, since a
+   wash of the accent on the accent is invisible; and the way back to the top
+   takes the hat's colour. */
+.rheo-panel-header[data-state="read"],
+.rheo-stack-scroll > .rheo-panel-header[data-state="current"]:not(:first-child:nth-last-child(2)) {
+  --rheo-contents-page-fill: color-mix(in srgb, var(--rheo-panel-page-bg) 25%, transparent);
+}
+
+.rheo-panel-header[data-state="read"] .rheo-panel-top,
+.rheo-stack-scroll > .rheo-panel-header[data-state="current"]:not(:first-child:nth-last-child(2)) .rheo-panel-top {
+  color: inherit;
 }
 
 /* UNREAD: faint. */
@@ -599,16 +580,11 @@
   opacity: 0.55;
 }
 
-/* FOLDED: the hat alone. The body leaves the stack, and with it the gap that
-   would separate it from the next panel, so folded hats sit hat on hat. The
-   hat's negative bottom margin seats a body on its rule; with no body under
-   it, it would pull the next hat up over that rule instead. */
+/* FOLDED: the hat alone, closed as a box of its own (see `.rheo-panel-header`).
+   The body leaves the stack, and with it the gap that would separate it from
+   the next panel, so folded hats sit hat on hat. */
 .rheo-panel-body.rheo-panel-folded {
   display: none;
-}
-
-.rheo-panel-header.rheo-panel-folded {
-  margin-bottom: 0;
 }
 
 .rheo-panel-body.rheo-panel-folded + * {
@@ -627,7 +603,10 @@
   padding: 0;
   margin-bottom: 0;
   background-color: color-mix(in srgb, var(--rheo-panel-title-fg) 35%, var(--rheo-panel-page-bg));
-  /* A hairline of page between neighbouring strips, inside the exact height. */
+  /* A bar, not a box: none of the hat's border or corners. A hairline of page
+     between neighbouring strips, inside the exact height. */
+  border: 0;
+  border-radius: 0;
   border-bottom: 1px solid var(--rheo-panel-page-bg);
 }
 
@@ -635,8 +614,7 @@
   background-color: var(--rheo-panel-accent);
 }
 
-.rheo-panel-strip > *,
-.rheo-panel-strip::before {
+.rheo-panel-strip > * {
   display: none;
 }
 
@@ -649,7 +627,7 @@
   box-sizing: border-box;
   height: var(--rheo-panel-hat-height);
   line-height: var(--rheo-panel-hat-height);
-  padding-inline: var(--rheo-panel-hat-width) var(--rheo-panel-pad);
+  padding-inline: calc(var(--rheo-panel-pad) + 0.55rem) var(--rheo-panel-pad);
   font-family: var(--rheo-panel-title-font);
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -699,21 +677,10 @@
     var(--rheo-contents-page-fill) 0 var(--rheo-contents-page-progress, 0%),
     transparent var(--rheo-contents-page-progress, 0%)
   );
-  /* The track starts at the RIGHT-HAND TIP OF THE HAT RULE, not at the
-     header's left edge. The header begins at the frame's outer edge, so the
-     rule can start there, and a full-width track began under the rule itself
-     and read as the bar having a permanent head start. Positioning and sizing the background instead of insetting
-     the element keeps the rule, the title and the arrow where they are. */
+  /* Over the whole hat, border box to border box. */
   background-repeat: no-repeat;
-  background-position: var(--rheo-panel-hat-width) 0;
-  background-size: calc(100% - var(--rheo-panel-hat-width)) 100%;
-}
-
-.rheo-panel-header::before {
-  content: "";
-  flex: 0 0 auto;
-  width: var(--rheo-panel-hat-width);
-  border-top: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  background-position: 0 0;
+  background-size: 100% 100%;
 }
 
 .rheo-panel-title {
@@ -754,10 +721,9 @@
 }
 
 .rheo-contents-list {
-  /* No side padding: the body's own `padding-left` already sets the content
-     edge, and a second indent here would push the rows off the hat's label.
-     No height cap either: the stack's scroller is the budget. */
-  padding-top: 0.15rem;
+  /* The reference's inner list padding, in from the body's own. No height cap:
+     the stack's scroller is the budget. */
+  padding: 0.25rem;
 }
 
 .rheo-contents-item {
@@ -910,8 +876,7 @@
      END of the line, wherever the reader's script ends. The row's geometry
      follows the text and not the side of the page the panel is pinned to —
      see the `side: left` block above for the other axis. */
-  padding-block: 0.1rem;
-  padding-inline: 0 0.3rem;
+  padding: 0.1rem 0.3rem;
   border-radius: var(--rheo-contents-radius);
   line-height: 1.5;
   text-decoration: none;
@@ -986,7 +951,7 @@
 }
 
 .rheo-contents-num {
-  font-family: var(--rheo-contents-font, var(--mono-font, ui-monospace, SFMono-Regular, Menlo, monospace));
+  font-family: var(--rheo-panel-title-font);
   font-variant-numeric: tabular-nums;
   /* `end`, not `right`: the numbers are ranged against the label column, and
      which side that is depends on the script. */

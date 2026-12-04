@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-switch-a-stack-s-panels-live-on-one-page-cabddc1c
-closed: false
+closed: true
+closed-at: 2026-12-04T15:35:42+01:00
 ---
 Touches: contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/check.sh
 

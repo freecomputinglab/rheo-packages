@@ -75,20 +75,16 @@ fills to show how far through **the whole page** they are — set as
 `--rheo-contents-page-progress` on the box and drawn as a gradient behind the
 title, so nothing is added to the markup.
 
-`--rheo-panel-hat-pad-top` gives the title room above it inside the hat,
-so the fill does not start flush against the top of the letterforms. It is
-added back into the hat's lift: `height` is the content height, so padding
-would otherwise push the bottom-aligned rule down and reopen the corner.
+`--rheo-panel-hat-pad-top` and `-bottom` give the title room inside the hat,
+so the fill does not start flush against the top of the letterforms.
 
 The arrow is centred on the hat rather than sharing the title's baseline —
 at 1.5× the text size it would otherwise stand proud of the track and stay
 uncovered when the bar reaches the end of the page.
 
-The track starts at the right-hand tip of the hat rule rather than at the
-header's left edge, which is outside the frame: a full-width track ran under
-the rule itself and read as the bar having a permanent head start. It is
-offset by `background-position`/`background-size` rather than by insetting the
-element, so the rule, the title and the arrow stay where they are.
+The track covers the whole hat, border box to border box. On a filled hat (read,
+or current in a stack of several) the wash is of the page colour instead, since
+a wash of the accent on the accent would not show.
 
 `--rheo-contents-page-fill` is that wash, a little darker than a row's fill:
 the row fill sits under small type in a narrow band, where the title is a
@@ -103,35 +99,39 @@ The title defaults to `auto`, meaning the document's own
 `set document(title: ..)`. Measured: that resolves per vertebra under rheo,
 despite the whole project compiling as one Typst document.
 
-## Framed like an idea
+## A closed, padded box
 
-The panel takes the shape `@rookery/core` gives a note: a left rule with the
-content padded off it, the hat pulled back over that rule's outer edge and
-lifted clear of the box so its rule lands on the box's top edge with the title
-resting **on** the rule — the two meeting as a corner — plus a bottom rule to
-close it — which an idea has no need of and a contents list
-does, having a definite end. Square, not rounded: a rounded panel beside
-square ideas reads as a different kind of object.
+Each panel is a closed box: a 1px hairline on all four sides, the accent on the
+one edge facing away from the prose (2px, `--rheo-panel-rule-width`), rounded at
+3px. The hat is its header band, with a rule under it and the title and the
+way back to the top inside; the body holds the rows. The two are siblings in
+the markup, so the hat draws the top of the box and the body the rest. A folded
+hat, or a hat with no body, is the whole box on its own and is closed and
+rounded all round. Spacing follows the contents box on anil.recoil.org: the hat
+is padded `.3rem .5rem`, the body `.35rem .5rem` with `.25rem` more around the
+list, and a row `.1rem .3rem`. A title over a list starts on the rows' number
+column. Titles and numbers are set in `--rheo-panel-title-font`, monospace by
+default, and a long label ends in an ellipsis rather than wrapping.
 
-`--rheo-panel-border` is the frame's colour (the accent by default, not a
-neutral hairline — it marks the block rather than dividing it),
-`--rheo-panel-rule-width` its thickness, `--rheo-panel-pad` the content
-inset, and `--rheo-panel-title-font` the title's face (monospace by
-default — it is a label on a rule, not prose).
+Three properties colour the box, each defaulting to a mix of the text colour so
+it follows the project's theme:
 
-Padding is on the left only, where the rule is. Not on the right: both
-progress fills are backgrounds on elements spanning the content box, so any
-right padding stops them short of the frame and they no longer finish level
-with the right-hand end of the bottom rule — which is exactly the moment, at
-the foot of the page, when they are meant to say "that is all of it".
+- `--rheo-panel-rule` is the 1px border (14% of the text colour). In rookery
+  mode it is `--idea-border-color`.
+- `--rheo-panel-surface` is the body's background (3% of the text colour).
+- `--rheo-panel-hat-surface` is the background of unread, folded and plain hats
+  (5% of the text colour, over the page colour). It is opaque because hats are
+  sticky and rows scroll under them.
 
-`--rheo-panel-hat-width` is the hat rule's length, separable from the
-padding it is normally derived from because an `em` here resolves against the
-*panel's* font size, which need not be the size the thing it matches was drawn
-at. In rookery mode the script copies that length and the padding across
-**resolved**, in pixels: passing `--idea-pad: 0.5em` through as a token drew an
-8.8px hat against the idea's 12.7px, since the idea's box is set larger than
-the panel.
+`--rheo-panel-pad` is the side padding of the hat and the body (`.5rem`),
+`--rheo-panel-rule-width` the accent edge's thickness. In rookery mode the
+script copies the idea's padding across resolved, in pixels: passing
+`--idea-pad: 0.5em` through as a token drew an 8.8px hat against the idea's
+12.7px, since the idea's box is set larger than the panel.
+
+The stack's scroller hides its scrollbar (`scrollbar-width: none`, plus the
+WebKit pseudo-element): the bar covered the rows' fold arrows. The stack still
+scrolls by wheel, touch and keyboard.
 
 One size governs the whole stack: `--rheo-panel-font-size`, set on the
 scroller so every hat, number and label inherits it. In rookery mode it
@@ -232,8 +232,8 @@ The scroller's height is the stack's budget: the viewport less
 `overscroll-behavior: contain` so a wheel at its ends does not scroll the
 page. `--rheo-stack-gap` (1.5rem) separates one panel's body from the next
 panel's hat. Every hat has an exact `border-box` height,
-`--rheo-panel-hat-height` (one line of title plus `--rheo-panel-hat-pad-top`
-and `--rheo-panel-hat-pad-bottom`), because placing hats means summing their
+`--rheo-panel-hat-height` (one line of title, `--rheo-panel-hat-pad-top` and
+`--rheo-panel-hat-pad-bottom`, and the hat's two 1px borders), because placing hats means summing their
 heights.
 
 Every hat is `position: sticky` at both ends of the scroller, so the hats of
@@ -264,7 +264,7 @@ marked read, later ones faint, all folded to their hats. The three
 **States.** `panel(state: ..)` (and `frame`'s) is `"read"`, `"current"`,
 `"unread"` or `none`, written as `data-state` on the hat and the body. A read
 hat is filled with the accent and every row in its body is drawn passed. A
-current hat has an accent outline — in a stack of several only, since a stack
+current hat is filled with the accent too — in a stack of several only, since a stack
 of one has nothing to tell it from and keeps the plain hat it had in 0.1.1. An
 unread hat's title is faint. The page's own panel, drawn by `contents`, is
 `"current"` unless `state:` says otherwise. Only rows whose targets are on this
@@ -381,9 +381,10 @@ not when the declarations lived on `body:has(.rheo-contents-aside)`.
 | --- | --- | --- |
 | `--rheo-panel-accent` | `--color-link` | `#2563eb` |
 | `--rheo-panel-title-fg` | `--color-muted` | `#9ca3af` |
-| `--rheo-panel-border` | `--rheo-panel-accent` | |
+| `--rheo-panel-rule` | 14% of the text colour | |
+| `--rheo-panel-surface` | 3% of the text colour | |
+| `--rheo-panel-hat-surface` | 5% of the text colour, on `--rheo-panel-page-bg` | |
 | `--rheo-panel-page-bg` | `--color-bg` | `#ffffff` |
-| `--rheo-panel-bg` | `--rheo-panel-page-bg` | |
 | `--rheo-contents-accent` | `--rheo-panel-accent` | |
 | `--rheo-contents-fg` | `--color-secondary` | `#6b7280` |
 | `--rheo-contents-num-fg` | `--color-muted` | `#9ca3af` |
@@ -834,6 +835,9 @@ The later 0.2.0 changes are listed here, one row per change.
 | `contents`'s own panel has `state: "current"`, so its hat and body carry `data-state="current"` | Pass `state: none` for the 0.1.1 markup |
 | Hats inside the scroller are `position: sticky`, not `relative` | A project that drops the stack into the flow itself under `breakpoint: none`, other than with `wrap:`, should set `.rheo-panel-header { position: relative }` there |
 | The stack no longer smooth-scrolls the active row to its middle; it follows it to `focal:` and holds rows still as they fold | `follow: false` to turn following off |
+| The panel is a closed box (a hairline on all four sides, the accent on one edge, rounded), not a frame open on one side. `--rheo-panel-border` and `--rheo-panel-bg` are replaced by `--rheo-panel-rule` and `--rheo-panel-surface`; `--rheo-panel-hat-width` and the hat's short rule are gone | A site that styled the open frame's left or bottom rules, or set those properties, should restyle the box |
+| The current hat is filled with the accent, not outlined | A site that drew its own current outline can drop it |
+| The scroller hides its scrollbar | A site that wanted the bar can set `scrollbar-width: auto` on `.rheo-stack-scroll` |
 | `--rheo-contents-max-height` is gone | The stack's scroller is the height budget; tune it with `--rheo-stack-bottom` |
 
 ## Requirements
