@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-let-a-stack-sit-still-with-grey-strips-3fe12abd
-closed: false
+closed: true
+closed-at: 2026-12-04T15:44:53+01:00
 ---
 Touches: contents-panel/0.2.0/src/lib.typ, contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/content/still.typ, contents-panel/0.2.0/demo/rheo/check.sh
 

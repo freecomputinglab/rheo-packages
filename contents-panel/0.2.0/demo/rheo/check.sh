@@ -454,6 +454,24 @@ if st is not None:
         if h is not None and "data-scroll" in h:
             fail(f"{page}: a stack that scrolls carries data-scroll")
 
+# 6m. `bar:` on still.html: exactly one bar, before the scroller, with its icon,
+#     label and top link; no other page has one.
+if st is not None:
+    if st.count('class="rheo-stack-bar"') != 1:
+        fail("still.html: expected exactly one rheo-stack-bar")
+    bi = st.find('class="rheo-stack-bar"')
+    si = st.find('class="rheo-stack-scroll"')
+    if bi < 0 or si < 0 or bi > si:
+        fail("still.html: the bar does not come before rheo-stack-scroll")
+    m = re.search(r'<div class="rheo-stack-bar">(.*?)</div>', st, re.S)
+    if not m or "contents" not in m.group(1) or not ("&gt;_" in m.group(1) or ">_" in m.group(1)) \
+            or "rheo-stack-bar-top" not in m.group(1):
+        fail("still.html: the bar lacks its label, icon or top link")
+    for page in ("one-book.html", "book-2.html", "stack.html", "index.html", "frame-stack.html"):
+        h = read(page)
+        if h is not None and "rheo-stack-bar" in h:
+            fail(f"{page}: a stack with no `bar:` carries a bar")
+
 # 6i. `--rheo-panel-top` BELONGS TO THE STACK. Two placed stacks on one page
 #     would fight over a value written on `<body>`, so no page may carry it in
 #     an inline style there. (The runtime half is in the geometry probe.)

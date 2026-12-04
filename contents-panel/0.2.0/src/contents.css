@@ -119,6 +119,12 @@
 
   /* Between one panel's body and the next panel's hat. */
   --rheo-stack-gap: 1.5rem;
+  /* The stack's optional top bar (`stack(bar:)`): its text size, a fraction of
+     the panel's, and its exact height, which a scrolling stack subtracts from
+     its budget. Line, both pads (.3rem) and the two 1px borders, then the gap
+     before the first panel. */
+  --rheo-stack-bar-font-size: calc(var(--rheo-panel-font-size) * 0.96);
+  --rheo-stack-bar-height: calc(var(--rheo-stack-bar-font-size) * 1.5 + 0.6rem + 2px);
   /* How long an item's children take to open or close. */
   --rheo-contents-fold-time: 0.25s;
   /* Kept clear below a pinned stack. The scroller's height budget is the
@@ -190,7 +196,7 @@
 .rheo-stack-scroll {
   display: block;
   font-size: var(--rheo-panel-font-size);
-  max-height: calc(100vh - var(--rheo-panel-top) - var(--rheo-stack-bottom));
+  max-height: calc(100vh - var(--rheo-panel-top) - var(--rheo-stack-bottom) - var(--rheo-stack-bar-space, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* NO SCROLLBAR: the bar covered the rows' fold arrows. The stack still
@@ -371,6 +377,11 @@
   display: none;
 }
 
+.rookery-search-preview .rheo-stack-bar,
+[data-rookery="window"] .rheo-stack-bar {
+  display: none;
+}
+
 .rookery-search-preview .rheo-stack-scroll,
 [data-rookery="window"] .rheo-stack-scroll {
   max-height: none;
@@ -426,6 +437,12 @@
 /* `scroll: false`: THE STACK DOES NOT SCROLL. No scroll container, so a wheel
    or touch over it scrolls the page, and there is nothing for hats to stick
    in. The stack itself stays placed (fixed or seated) as before. */
+/* A bar takes room from the scroller's budget. A variable rather than a
+   second `max-height`, so every rule that lifts the cap still wins. */
+.rheo-stack[data-bar] {
+  --rheo-stack-bar-space: calc(var(--rheo-stack-bar-height) + var(--rheo-stack-gap));
+}
+
 .rheo-stack[data-scroll="false"] .rheo-stack-scroll {
   overflow: visible;
   max-height: none;
@@ -723,6 +740,51 @@
 }
 
 .rheo-panel-top:hover {
+  color: var(--rheo-panel-accent);
+}
+
+/* THE STACK'S BAR (`stack(bar:)`): icon, label, and a link to the top. Outside
+   the scroller, above every panel, drawn from the box's own properties so it
+   matches. The accent edge faces away from the prose, as a panel's does. */
+.rheo-stack-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  margin-bottom: var(--rheo-stack-gap);
+  font-family: var(--rheo-panel-title-font);
+  font-size: var(--rheo-stack-bar-font-size);
+  line-height: 1.5;
+  background: var(--rheo-panel-hat-surface);
+  border: 1px solid var(--rheo-panel-rule);
+  border-left: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+.rheo-panel-side-left .rheo-stack-bar {
+  border-left: 1px solid var(--rheo-panel-rule);
+  border-right: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+}
+
+.rheo-stack-bar-icon {
+  color: var(--rheo-panel-accent);
+  font-weight: 600;
+}
+
+.rheo-stack-bar-label {
+  color: var(--rheo-panel-title-fg);
+}
+
+.rheo-stack-bar-top {
+  margin-left: auto;
+  display: inline-flex;
+  text-decoration: none;
+  color: var(--rheo-panel-title-fg);
+  transition: color 0.15s ease;
+}
+
+.rheo-stack-bar-top:hover {
   color: var(--rheo-panel-accent);
 }
 

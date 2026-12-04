@@ -241,6 +241,25 @@ earlier panels pile at its top and later ones at its bottom while the current
 panel's rows scroll between them; see *A book* below for that and for what
 `stack`'s `compress`, `follow`, `scroll`, `focal` and `live` do.
 
+### A bar on top
+
+`bar:` (content, the label) and `bar-icon:` (content shown before it) give the
+stack a small bar above all its panels: the icon in the accent, the label in
+the muted title colour, and at the right edge an up-arrow link back to the top
+of the page. There is none by default. `contents` passes both through.
+
+```typst
+#show: contents.with(bar: [contents], bar-icon: ">_")
+```
+
+The bar is drawn from the box's own properties (`--rheo-panel-rule`,
+`--rheo-panel-hat-surface`, `--rheo-panel-accent`, `--rheo-panel-title-font`),
+sits outside the scroller so it never scrolls away or offsets a sticky hat,
+and is followed by `--rheo-stack-gap`. A scrolling stack's height cap makes room
+for it (`--rheo-stack-bar-height`). Under `side: left` its accent edge faces the
+prose, and inside a rookery window it is hidden with the hats.
+`demo/rheo/content/still.typ` is the worked example.
+
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
 flatness by parsing the scroller's direct children.

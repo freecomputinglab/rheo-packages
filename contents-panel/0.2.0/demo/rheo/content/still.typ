@@ -63,6 +63,8 @@
   compress: 0,
   live: true,
   scroll: false,
+  bar: [contents],
+  bar-icon: ">_",
 )
 
 Every chapter of this book is on this one page, and the stack beside it follows the reader from one chapter's panel to the next.

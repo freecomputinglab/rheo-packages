@@ -537,6 +537,13 @@
 //   sticky, so a wheel or touch over it scrolls the page, and it behaves as
 //   `follow: false`. The stack is as tall as its content. Emits
 //   `data-scroll="false"`.
+// `bar` — content (the label, e.g. `[contents]`) or `none` (default). Given,
+//   the stack opens with a small BAR above all its panels: `bar-icon` in the
+//   accent, the label, and at the right edge an up-arrow link to the top of
+//   the page. The bar sits OUTSIDE the scroller, so it never scrolls away and
+//   never offsets a sticky hat; a scrolling stack's height cap makes room for
+//   it. Emits `data-bar="true"`.
+// `bar-icon` — content shown before the label (e.g. `">_"`) or `none`.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
 // `live` — for a whole book printed on ONE page (default `false`). The
@@ -574,6 +581,8 @@
   align-selector: none,
   wrap: none,
   aria-label: "Contents",
+  bar: none,
+  bar-icon: none,
 ) = {
   assert(
     panels.named().len() == 0,
@@ -602,6 +611,10 @@
     message: "@rheo/contents-panel: `compress` must be none or a non-negative int — got " + repr(compress),
   )
   assert(type(scroll) == bool, message: "@rheo/contents-panel: `scroll` must be true or false — got " + repr(scroll))
+  assert(
+    bar-icon == none or bar != none,
+    message: "@rheo/contents-panel: `bar-icon` needs a `bar` label to sit beside",
+  )
   assert(type(follow) == bool, message: "@rheo/contents-panel: `follow` must be true or false — got " + repr(follow))
   assert(type(live) == bool, message: "@rheo/contents-panel: `live` must be true or false — got " + repr(live))
   assert(
@@ -708,6 +721,7 @@
   // Read by `contents.js`'s follow loop. Only the non-defaults are written.
   if not follow { attrs.insert("data-follow", "false") }
   if not scroll { attrs.insert("data-scroll", "false") }
+  if bar != none { attrs.insert("data-bar", "true") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   if live {
     attrs.insert("data-live", "true")
@@ -740,13 +754,37 @@
       let out = html.elem(
         "aside",
         attrs: attrs,
+        {
+        // The bar comes BEFORE the scroller, outside it.
+        if bar != none {
+          html.elem("div", attrs: (class: "rheo-stack-bar"), {
+            if bar-icon != none {
+              html.elem("span", attrs: (class: "rheo-stack-bar-icon", "aria-hidden": "true"), bar-icon)
+            }
+            html.elem("span", attrs: (class: "rheo-stack-bar-label"), bar)
+            html.elem(
+              "a",
+              attrs: (class: "rheo-stack-bar-top", href: "#", title: "Top", "aria-label": "Back to top"),
+              html.elem("svg", attrs: (
+                width: "12", height: "12", viewBox: "0 0 24 24", fill: "none",
+                stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round",
+                "stroke-linejoin": "round", "aria-hidden": "true",
+              ), {
+                html.elem("path", attrs: (d: "M12 5l0 14"))
+                html.elem("path", attrs: (d: "M18 11l-6 -6"))
+                html.elem("path", attrs: (d: "M6 11l6 -6"))
+              }),
+            )
+          })
+        }
         html.elem("nav", attrs: (class: "rheo-stack-scroll", "aria-label": aria-label), {
           for (i, p) in ps.enumerate() {
             let id = if p.hat != none { "rheo-stack-" + str(k) + "-hat-" + str(i) }
             if p.hat != none { (p.hat)(i, id, place: places.at(i)) }
             (p.body)(i, id, place: places.at(i))
           }
-        }),
+        })
+        },
       )
       if wrap != none { wrap(out) } else { out }
     }
@@ -872,7 +910,8 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `scroll` / `focal` / `live` — the stack's, see `stack`.
+// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` — the
+//   stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
 //   then `stack(..before, own, ..after, ..)`, passing every placement argument
@@ -889,6 +928,8 @@
   scroll: true,
   focal: 0.33,
   live: false,
+  bar: none,
+  bar-icon: none,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -1021,6 +1062,8 @@
     scroll: scroll,
     focal: focal,
     live: live,
+    bar: bar,
+    bar-icon: bar-icon,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,
