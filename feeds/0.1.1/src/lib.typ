@@ -579,7 +579,13 @@
 // than erroring — see `test/units.typ`. Do NOT add a package-level `#let
 // rheo-context = ...` fallback binding: this package's CLAUDE.md records,
 // with measurements, that any such binding clobbers rheo's real injection.
-#let _rheo-ctx() = sys.inputs.at("rheo-context", default: (spine-flat: ()))
+// Two sources: rheo's spine store (`rheo-spine`, holding `spine` and
+// `spine-flat`) when rheo provides one, else `rheo-context` for older rheo.
+#let _rheo-ctx() = {
+  let c = sys.inputs.at("rheo-context", default: (spine-flat: ()))
+  let s = sys.inputs.at("rheo-spine", default: none)
+  if s == none { c } else { (..c, spine: s.get("spine"), spine-flat: s.get("spine-flat")) }
+}
 
 // ---- the rheo floor -------------------------------------------------------
 //

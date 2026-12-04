@@ -57,7 +57,7 @@
 // `#asset(...)` directly and so is only exercisable under a real rheo build
 // (this fixture compiles to `--format pdf`, where `asset` bails if shown).
 
-#import "/src/lib.typ": _clean-page, _mint-plan, _plain-text, _rfc822, atom, feed, item, items, json-feed, resolve-entries, rss, spine
+#import "/src/lib.typ": _rheo-ctx, _clean-page, _mint-plan, _plain-text, _rfc822, atom, feed, item, items, json-feed, resolve-entries, rss, spine
 
 // ---- _clean-page — no double slash whichever way a source spells `page` ---
 #assert.eq(_clean-page("two.html"), "two.html")
@@ -439,6 +439,10 @@ Para two]), "Para one Para two")
 #context {
   assert.eq(resolve-entries(cfg-spine), ())
 }
+
+// No `rheo-spine` in `sys.inputs` either, so `_rheo-ctx()` returns the
+// `rheo-context` stand-in unchanged: the store merge only runs when present.
+#assert.eq(_rheo-ctx(), (spine-flat: ()))
 
 // Same, but exercising the argument-accepting shape (`filter`/`select`
 // both given) — still `()` with no rheo, since `spine-flat` is empty before

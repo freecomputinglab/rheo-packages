@@ -7,6 +7,11 @@
 
 #show: contents
 
+// A centred 42rem column, the way a real site sets one. `reserve:` pads `body`
+// on the panel's side, and the script seats the box beside that padding, so
+// column and box are one group centred in the viewport. `check.sh` measures it.
+#html.elem("style", "body { max-width: 42rem; margin: 0 auto; }")
+
 = First
 
 Filler under the first top-level section, long enough that the section

@@ -36,36 +36,34 @@ jobs:
           tar -xJf typst.tar.xz
           echo "$PWD/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
 
-      # Pinned to the OLDEST rheo the manifests under test declare as their
-      # floor, NOT to the newest rheo: the point is that the DECLARED floor is the
-      # floor actually tested, so a package that reaches for a newer surface fails
-      # here instead of on a user's machine. Nothing in rheo reads `min_version`
-      # yet, so this step is the only thing enforcing it. `feeds` declares
-      # `[tool.rheo] min_version = "0.6.0"` (three surfaces landed together after
-      # v0.5.2 — see that package's readme, "Requirements") and is the highest
-      # floor any manifest here still declares, now that the rookery family
-      # (which shared the same floor) has moved to its own repository.
+      # Pinned to the HIGHEST `[tool.rheo] min_version` any manifest here
+      # declares, which is also the latest rheo release: `rehydrate` 0.1.0
+      # declares 0.6.4, above `feeds`' 0.6.0. rheo itself refuses a package whose
+      # floor is above the running rheo; this pin is what makes CI build every
+      # package against that floor rather than an older one. A package whose
+      # declared floor is LOWER than this pin is not tested at its floor; raise
+      # the pin together with the manifest that needs it.
       #
       # Pinned URL AND pinned digest, for the same auditability reason the Typst
       # step gives: a re-uploaded asset fails this step rather than silently
       # changing what CI tested.
-      - name: Install rheo 0.6.0 (the declared min_version floor)
+      - name: Install rheo 0.6.4 (the highest declared min_version)
         run: |
           set -euo pipefail
-          # Digest of the v0.6.0 rheo-x86_64-unknown-linux-gnu.zip asset, published
-          # 2026-08-24. Read back with:
-          #   gh release view v0.6.0 --repo freecomputinglab/rheo --json assets
+          # Digest of the v0.6.4 rheo-x86_64-unknown-linux-gnu.zip asset, published
+          # 2026-09-19. Read back with:
+          #   gh release view v0.6.4 --repo freecomputinglab/rheo --json assets
           # BUMP THIS IN THE SAME EDIT AS THE URL BELOW: the `sha256sum -c` is what
           # makes a re-uploaded or wrong-version asset fail here rather than silently
           # changing what CI tested.
-          sha256="05c40231acaaf58fd0e3cba0b40e1c1d1a939bfe6bea8e775868dbf6f9c79d7f"
+          sha256="ed4f45a47a449aacad7755a93ad391ce4e29886d6c179c1318d468a3057e4e20"
           curl -fsSL -o rheo.zip \
-            https://github.com/freecomputinglab/rheo/releases/download/v0.6.0/rheo-x86_64-unknown-linux-gnu.zip
+            https://github.com/freecomputinglab/rheo/releases/download/v0.6.4/rheo-x86_64-unknown-linux-gnu.zip
           echo "$sha256  rheo.zip" | sha256sum -c -
           unzip -q rheo.zip -d rheo-bin
           chmod +x rheo-bin/rheo
           echo "$PWD/rheo-bin" >> "$GITHUB_PATH"
-          rheo-bin/rheo --version   # must print: rheo 0.6.0
+          rheo-bin/rheo --version   # must print: rheo 0.6.4
 
       # First, because it is the cheapest failure in the repo and the one that
       # silently ships a broken release: a version directory cut by copying and
@@ -109,3 +107,19 @@ jobs:
       # AFTER the namespace-symlink step above.
       - name: sidebar builds and its rheo demo asserts
         run: cd sidebar/0.1.1 && just check
+
+      # contents-panel's demo runtime checks drive headless Chromium by name:
+      # `check.sh` runs them only if `command -v chromium` succeeds, and FAILS
+      # rather than skips when it does not. The runner ships Google Chrome as
+      # `google-chrome`, so expose it under the name `check.sh` looks for.
+      - name: expose google-chrome as chromium
+        run: |
+          set -euo pipefail
+          sudo ln -sf "$(command -v google-chrome)" /usr/local/bin/chromium
+          chromium --version
+
+      # 0.2.0 only; 0.1.1 and 0.1.0 are released and frozen. `just check` builds
+      # `dist/`, compiles the rheo demo, asserts on the built HTML, and runs the
+      # headless-Chromium runtime checks.
+      - name: contents-panel builds and its rheo demo asserts
+        run: cd contents-panel/0.2.0 && just check

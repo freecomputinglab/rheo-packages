@@ -25,6 +25,8 @@ top-level row filling while its own subsections scroll past.
 A `<nav class="rheo-panel-box rheo-contents-box">` inside an
 `<aside class="rheo-panel-aside rheo-contents-aside">`, plus one empty
 `<div class="rheo-contents-anchor" id="...">` before each entry to scroll to.
+Under `separator: idea` there is no anchor: a row links to the idea's own id
+(`#idea:26w38-rheo`), which rookery already puts on its heading.
 
 **Two prefixes, on the same two elements.** `rheo-panel-*` is the frame — the
 aside's position, the two rules, the hat, the title, the arrow — and
@@ -40,11 +42,20 @@ allowed inside of containers"*. Measured against waterline's weeknotes: a flex
 wrapper, the obvious layout, fails the compile for every vertebra whose
 template sets a document title, which is most of them.
 
-So the box is a *sibling* of the page's content, `position: fixed` against the
-right edge of the viewport, and `reserve:` pads the page to keep clear of it.
-The practical difference from a sticky column is that the box is pinned from
-the first pixel of scroll rather than travelling with the page — arguably the
-better behaviour for a box whose whole job is to say where the reader is.
+So the box is a *sibling* of the page's content, `position: fixed`, and
+`reserve:` pads the page to keep clear of it. The padding is the box's room:
+the script measures the reserved element's content edge on the panel's side and
+seats the box one `--rheo-panel-gap` beyond it, so an element that centres
+itself (`max-width` and `margin: auto`) centres text and box as one group, with
+no dead gutter between them, without the package knowing the column's width. It
+is re-measured on resize and once fonts load, and never runs further out than
+the viewport's edge. Until the script runs, under `reserve: none`, and wherever
+the box is not itself `fixed` (a phone, a `wrap:`), it stays anchored to the
+viewport's edge by `--rheo-panel-right` / `-left`, and a project rule that sets
+that offset itself keeps it. The practical difference from a sticky column is
+that the box is pinned from the first pixel of scroll rather than travelling
+with the page. Once it has pinned, the text scrolling up behind it is faded out
+over its bottom rule.
 
 ## Two progress signals
 
@@ -207,9 +218,9 @@ overriding the site's own decision. A project's dark theme still reaches the
 box by the route it already takes, since every variable defers to the
 project's before its own literal, wherever the project declares it.
 
-Geometry is tunable the same way: `--rheo-panel-width`, `-gap`, `-right`,
-`-top`, `-font-size`, plus the list's own `--rheo-contents-max-height` and
-`-radius`.
+Geometry is tunable the same way: `--rheo-panel-width` (18rem), `-gap` (2.5rem),
+`-right`, `-top`, `-font-size`, plus the list's own `--rheo-contents-max-height`
+(40vh) and `-radius`.
 
 The breakpoint is **not** a variable, because a custom property cannot be used
 in an `@media` query. It is the `breakpoint:` argument, and the two rules keyed
@@ -316,6 +327,14 @@ halves of the switch, positively and negatively, because either half alone
 compiles and renders: the class without the padding puts the box over the
 prose, and the padding without the class clears a column the box is not in.
 
+## Headings left out of the outline
+
+The default separator is `heading.where(outlined: true)`, so a heading marked
+`outlined: false` gets no row, exactly as Typst's own `#outline` skips it. That
+is how a package can keep a heading it renders but hides out of the panel:
+`@rookery/core` marks an idea's References heading `outlined: false` when
+horizontal citations replace it with margin notes.
+
 ## When the sections are not headings
 
 `separator:` is the escape hatch, and it exists because a vertebra's sections
@@ -376,6 +395,11 @@ Measured on `26w38`, that lists the week's seven sections, numbered `1`–`7`,
 every anchor resolving. Without `levels: (1,)` you get eight rows, because the
 week itself is an idea enclosing all of them — correct containment, but usually
 not the contents box you want.
+
+Each row links to the idea's own id rather than to an anchor this package
+stamps, so the panel works on a minted `/ideas/<id>` page too. There rookery
+replays the note's stored body under its own `show figure` rule, which claims
+every idea before an outer rule could put an anchor beside it.
 
 `idea` is a plain function, not an element, so it cannot be queried and this
 package cannot compare it against anything it is allowed to import. It is
@@ -470,6 +494,7 @@ Two things this needs, both measured:
 | `depth-of` | entry → integer rung (`auto` uses `entry-depth`) |
 | `levels` | depths to include, or `auto` |
 | `numbered` | draw `1`/`1.1` numbers (default `true`) |
+| `number-of` | entry → the row's number, a string or content; drawn whatever `numbered` is (`auto` keeps the package's counting) |
 | `top` | draw the jump-to-top arrow (default `true`) |
 | `breakpoint` | CSS length below which the panel drops into the flow, or `none` |
 | `side` | which edge the panel is pinned to, `right` (default) or `left` |

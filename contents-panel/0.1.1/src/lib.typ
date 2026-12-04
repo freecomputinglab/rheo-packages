@@ -172,10 +172,18 @@
 // Deduplicated slugs, in document order. A repeat gets `-2`, `-3`, … — the
 // first occurrence keeps the bare slug, so an existing link to it survives a
 // later heading being added with the same text.
+//
+// An entry carrying its own `id` (an idea, see `_idea-entries`) links to that
+// instead, and gets no anchor of its own.
 #let _ids(all) = {
   let seen = (:)
   let out = ()
   for h in all {
+    let own = h.at("id", default: none)
+    if own != none {
+      out.push(own)
+      continue
+    }
     let base = slug(plain(h.title))
     let n = seen.at(base, default: 0) + 1
     seen.insert(base, n)
@@ -334,7 +342,11 @@
     let name = pv.at("title", default: none)
     if name == none { name = pv.at("label", default: none) }
     if name == none { continue }
-    out.push((title: name, depth: idea-depth, loc: el.location()))
+    // The idea's own id, already on its heading wherever it renders. A
+    // minted page replays the note's stored body under rookery's own inner
+    // `show figure` rule, which claims each figure before the anchor rule
+    // below can, so an anchor stamped there is never emitted.
+    out.push((title: name, depth: idea-depth, loc: el.location(), id: pv.at("id", default: none)))
   }
   out
 }
@@ -395,9 +407,10 @@
 //   where the document sets no title. MEASURED: `document.title` resolves per
 //   vertebra under rheo, not to some bundle-wide value, despite the whole
 //   project compiling as one Typst document.
-// `separator` — the Typst SELECTOR whose matches become the rows. `heading` by
-//   default, and the reason it is a parameter at all is that a vertebra's
-//   sections are not always headings.
+// `separator` — the Typst SELECTOR whose matches become the rows.
+//   `heading.where(outlined: true)` by default, so a heading Typst's own
+//   `#outline` would skip gets no row either. The reason it is a parameter at
+//   all is that a vertebra's sections are not always headings.
 //
 //   MEASURED against waterline's weeknotes: that template hands its body to
 //   rookery's `#ideate` with `separator: heading.where(level: 2)`, which
@@ -437,6 +450,12 @@
 //   depths present: passing `(1, 2)` to that same weeknote yields the same
 //   result `auto` does rather than reinstating the bug.
 // `numbered` — draw `1`/`1.1` numbers beside each row.
+// `number-of` — entry -> the row's number, a string or content. `auto` draws
+//   the package's own counting, as `numbered:` says. A function is called on
+//   the same element `title-of` receives and its result fills the number
+//   column WHATEVER `numbered:` is, so a caller whose entries already carry
+//   their own numbers (a book's `2.1`) can put them where the rows line up
+//   rather than baking them into the label.
 // `top` — draw the jump-to-top arrow in the box header.
 // `breakpoint` — a CSS length, or `none`. BELOW this viewport width the panel
 //   drops out of its pinned column and into the flow above the content: a
@@ -465,6 +484,13 @@
 //   The box is `position: fixed` (see the long comment further down on why
 //   it cannot be a column in a flex row), so it takes no space in the flow
 //   and something has to make room for it.
+//
+//   THE PADDING IS THE BOX'S ROOM, AND THE BOX IS SEATED IN IT. It is the
+//   panel's width plus ONE `--rheo-panel-gap`, and `contents.js` places the box
+//   a gap beyond the element's content edge, so the box ends flush with the
+//   element's outer edge. An element that centres itself (`max-width` and
+//   `margin: auto`) therefore centres text and box as one group, which is the
+//   reference design's layout, without this package knowing the column's width.
 // `offset-selector` — optional CSS selector for the project's own sticky
 //   header. When given, the script measures that element, pins the box flush
 //   beneath it, and scrolls a clicked section to just below it. When `none`,
@@ -476,19 +502,26 @@
 //   rises with it until it pins under the header — which is what `position:
 //   sticky` would do if the panel could be a column, and it cannot (see
 //   below).
+// `wrap` — a function applied to the finished panel (the aside) before it is
+//   emitted, so a caller can place the panel in a container of its own
+//   choosing instead of the package pinning it with `position: fixed`. When
+//   given, the aside carries `data-rheo-panel-wrapped` and the CSS drops it
+//   back into the flow, since its container now decides where it sits.
 #let contents(
   title: auto,
-  separator: heading,
+  separator: heading.where(outlined: true),
   title-of: auto,
   depth-of: auto,
   levels: auto,
   numbered: true,
+  number-of: auto,
   top: true,
   breakpoint: "64rem",
   side: right,
   reserve: "body",
   offset-selector: none,
   align-selector: none,
+  wrap: none,
   doc,
 ) = {
   // Same check `frame` makes, for the reason given at the `reserve:` rule
@@ -496,6 +529,15 @@
   assert(
     side == left or side == right,
     message: "@rheo/contents-panel: `side:` must be `left` or `right`, got " + repr(side),
+  )
+  assert(
+    wrap == none or type(wrap) == function,
+    message: "@rheo/contents-panel: `wrap` must be none or a function — got " + repr(wrap),
+  )
+  assert(
+    wrap == none or reserve == none,
+    message: "@rheo/contents-panel: `wrap` and `reserve` cannot be combined — a wrapped "
+      + "panel is in the flow and reserves nothing; pass `reserve: none`",
   )
 
   // ---- Which headings are on THIS output page --------------------------
@@ -582,7 +624,7 @@
       context {
         let r = resolve()
         let i = r.all.position(h => h.loc == it.location())
-        if i != none {
+        if i != none and r.all.at(i).at("id", default: none) == none {
           html.elem("div", attrs: (class: "rheo-contents-anchor", id: r.ids.at(i)))
         }
       }
@@ -613,8 +655,17 @@
       // absent.
       offset-selector: offset-selector,
       align-selector: align-selector,
+      // The element `reserve:` pads is the room the box sits in, so the script
+      // seats the box against it. Only where this package emits that padding:
+      // under `breakpoint: none` the project owns the reservation and so the
+      // box's place.
+      reserve-selector: if breakpoint != none { reserve },
       aside-class: "rheo-contents-aside",
       box-class: "rheo-contents-box",
+      // Marks the aside for `contents.css`'s wrapped rule and lets `wrap`
+      // below (a plain `contents`-level closure, not a `frame` parameter)
+      // decide the container the aside is emitted into.
+      wrapped: wrap != none,
       html.elem("div", attrs: (class: "rheo-contents-list"), {
         for (i, h) in all.enumerate() {
           let depth-i = _rung(levels, h.depth)
@@ -630,7 +681,9 @@
               "data-level": str(h.depth),
             ),
             {
-              if numbered {
+              if number-of != auto {
+                html.elem("span", attrs: (class: "rheo-contents-num"), number-of(h))
+              } else if numbered {
                 html.elem("span", attrs: (class: "rheo-contents-num"), nums.at(i))
               }
               // `rich`, not `plain`: the row keeps the heading's own inline
@@ -704,8 +757,8 @@
       (
         "@media not all and (max-width: " + breakpoint + ") { " + reserve
           + " { " + (if side == left { "padding-left" } else { "padding-right" })
-          + ": calc(var(--rheo-panel-width, 16rem)"
-          + " + 2 * var(--rheo-panel-gap, 2.5rem)); } }"
+          + ": calc(var(--rheo-panel-width, 18rem)"
+          + " + var(--rheo-panel-gap, 2.5rem)); } }"
       )
     }
   }
@@ -756,7 +809,8 @@
           } else {
             title
           }
-          box-of(r.all, r.ids, r.levels, heading-text)
+          let box = box-of(r.all, r.ids, r.levels, heading-text)
+          if wrap != none { wrap(box) } else { box }
         }
       }
       body

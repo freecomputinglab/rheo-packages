@@ -74,11 +74,19 @@
 //   -written `calc()` that had to restate the header's height, the content's
 //   leading and the hat's own overhang, and landed a pixel or two off the first
 //   card's tab — the thing it is meant to read as level with.
+// `reserve-selector` — CSS selector for the element whose padding holds the
+//   room the panel sits in (`contents` passes its `reserve:`). Given one, the
+//   script seats the panel against that element's content edge instead of the
+//   viewport's. Not set by a bare frame, which reserves nothing.
 // `aside-class` / `box-class` / `box-attrs` — what a caller hangs its own rules
 //   and data attributes on. `contents` adds `.rheo-contents-aside` and
 //   `.rheo-contents-box`, and every rule of its own that restyles a frame part
 //   is written as a descendant of the latter, so the frame needs no hook per
 //   part.
+// `wrapped` — the aside carries `data-rheo-panel-wrapped`, and `contents.css`
+//   drops it back into the flow. Set by `contents` when its own `wrap:`
+//   caller hands the aside to a container of its own; `frame` itself takes no
+//   part in the wrapping, it only stamps the attribute the CSS keys on.
 #let frame(
   cap-text: none,
   top: false,
@@ -88,9 +96,11 @@
   rookery: false,
   offset-selector: none,
   align-selector: none,
+  reserve-selector: none,
   aside-class: none,
   box-class: none,
   box-attrs: (:),
+  wrapped: false,
   body,
 ) = {
   // Caught here rather than left to produce a panel that silently stays on the
@@ -107,6 +117,20 @@
   // first and everything else from it.
   if offset-selector != none { box.insert("data-offset-selector", offset-selector) }
   if align-selector != none { box.insert("data-align-selector", align-selector) }
+  if reserve-selector != none { box.insert("data-reserve-selector", reserve-selector) }
+
+  let aside = (
+    class: _classes(
+      "rheo-panel-aside",
+      // Only the non-default side gets a class. The right-hand panel is
+      // what `.rheo-panel-aside` already describes, so a
+      // `rheo-panel-side-right` would be a class with no rules behind it.
+      if side == left { "rheo-panel-side-left" },
+      if rookery { "rheo-panel-rookery" },
+      aside-class,
+    ),
+  )
+  if wrapped { aside.insert("data-rheo-panel-wrapped", "wrapped") }
 
   // PAGED AND EPUB TARGETS GET THE BODY ALONE. `html.elem` is ignored outside
   // the html target and warns per call, so a frame on a vertebra that also
@@ -121,17 +145,7 @@
   } else {
     html.elem(
       "aside",
-      attrs: (
-        class: _classes(
-          "rheo-panel-aside",
-          // Only the non-default side gets a class. The right-hand panel is
-          // what `.rheo-panel-aside` already describes, so a
-          // `rheo-panel-side-right` would be a class with no rules behind it.
-          if side == left { "rheo-panel-side-left" },
-          if rookery { "rheo-panel-rookery" },
-          aside-class,
-        ),
-      ),
+      attrs: aside,
       html.elem(element, attrs: box + box-attrs, {
         if cap-text != none {
           html.elem("div", attrs: (class: "rheo-panel-header"), {

@@ -173,11 +173,31 @@
       return false;
     };
 
+    // Whether the box has PINNED — its top at the offset it holds for the rest
+    // of the page, not still travelling up with it — which is when the stylesheet
+    // fades the page out beneath it, as the reference does. Without a header or
+    // a target to measure, the box is pinned from the first pixel of scroll.
+    //
+    // ONLY FOR AN ASIDE THAT IS ITSELF THE FIXED ELEMENT. A `wrap:`ped aside, or
+    // one dropped into the flow, is somebody else's to place, and a fade drawn
+    // below it would paint over whatever that container puts there. `pinned()`
+    // above also answers yes for an aside inside a fixed ancestor, so the test
+    // is the aside's own position. `rheo-panel-pinned` is what gives the
+    // stylesheet a fade to draw at all; `rheo-panel-stuck` is what shows it.
+    const isFixed = () =>
+      !aside.hasAttribute("data-rheo-panel-wrapped") && getComputedStyle(aside).position === "fixed";
+    let fades = false;
+    const setStuck = (on) => {
+      aside.classList.toggle("rheo-panel-stuck", on && fades);
+    };
+
     // Publish it for the stylesheet. On `body`, which is an ancestor of both
     // the box and the anchors, and an inline style so it beats any rule.
     function setTop() {
-      if (!pinned()) return;
-      if (!offsetSelector && !alignSelector) return;
+      fades = isFixed();
+      aside.classList.toggle("rheo-panel-pinned", fades);
+      if (!pinned()) return setStuck(false);
+      if (!offsetSelector && !alignSelector) return setStuck(window.scrollY > 0);
       // The hat now sits ABOVE the box's top edge, so neither bound can be
       // applied to that edge directly. Both offsets below are MEASURED from
       // the live layout rather than modelled, so they stay right whatever the
@@ -193,11 +213,69 @@
 
       // Pinned: the HAT clears the header, not the box's edge, and clears it
       // by `--rheo-panel-top-gap` rather than sitting flush against it.
-      let v = offsetBottom() + overhang + topGap();
+      const pinnedAt = offsetBottom() + overhang + topGap();
+      let v = pinnedAt;
       const a = alignTop();
       // At rest: the title's middle sits on the target's middle.
       if (a !== null) v = Math.max(v, a - titleMid);
       document.body.style.setProperty("--rheo-panel-top", v + "px");
+      setStuck(v <= pinnedAt + 0.5);
+    }
+
+    // ---- Seating the box beside its column ------------------------------
+    //
+    // `reserve:` pads an element on the panel's side, and that padding is the
+    // box's room. The box is `fixed`, so CSS alone can only anchor it to the
+    // viewport's edge — a wide dead gutter away from a centred column. Here the
+    // reserved element's CONTENT edge on the panel's side is measured and the
+    // box is put one `--rheo-panel-gap` beyond it (mirrored for `side: left`),
+    // so it ends flush with the element's outer edge and, where that element
+    // centres itself, text and box read as one centred group.
+    //
+    // The result goes in `--rheo-panel-x`, which `.rheo-panel-seated` reads.
+    // Before this runs, with no `reserve:`, and wherever the aside is not
+    // `position: fixed` (a phone, a window, a `wrap:`), none of that is set and
+    // the stylesheet's viewport-edge rule stands.
+    const reserveSelector = box.dataset.reserveSelector || null;
+    const onLeft = aside.classList.contains("rheo-panel-side-left");
+
+    // A CSS length as pixels, resolved in the panel's own context. Uncached:
+    // it is read on resize only.
+    const lengthPx = (token) => {
+      const probe = document.createElement("div");
+      probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${token}`;
+      aside.appendChild(probe);
+      const w = probe.getBoundingClientRect().width || 0;
+      probe.remove();
+      return w;
+    };
+
+    function seat() {
+      aside.classList.remove("rheo-panel-seated");
+      aside.style.removeProperty("--rheo-panel-x");
+      const el = reserveSelector ? document.querySelector(reserveSelector) : null;
+      const placed = getComputedStyle(aside);
+      if (!el || !isFixed()) return;
+
+      // A project that sets the edge offset itself keeps it: seating sets the
+      // OTHER edge (`left` for a right-hand box), which would silently beat a
+      // rule that sets only `right`. The stylesheet's own offset is what the
+      // computed one equals when nothing overrides it.
+      const edge = lengthPx(onLeft ? "var(--rheo-panel-left)" : "var(--rheo-panel-right)");
+      if (Math.abs(parseFloat(onLeft ? placed.left : placed.right) - edge) > 0.5) return;
+
+      const r = el.getBoundingClientRect();
+      const c = getComputedStyle(el);
+      const gap = lengthPx("var(--rheo-panel-gap)");
+      const width = aside.getBoundingClientRect().width;
+      const x = onLeft
+        ? Math.max(r.left + parseFloat(c.borderLeftWidth) + parseFloat(c.paddingLeft) - gap - width, edge)
+        : Math.min(
+            r.right - parseFloat(c.borderRightWidth) - parseFloat(c.paddingRight) + gap,
+            document.documentElement.clientWidth - edge - width,
+          );
+      aside.style.setProperty("--rheo-panel-x", x + "px");
+      aside.classList.add("rheo-panel-seated");
     }
 
     // ---- A BARE FRAME STOPS HERE ----------------------------------------
@@ -239,6 +317,19 @@
     }
     if (sections.length === 0) return;
 
+    // A heading a consuming package hides with CSS (`display: none`) gets no
+    // row: `getClientRects()` is empty for an element with no layout boxes,
+    // which is true of a hidden ancestor too, so this needs no class list of
+    // its own to check against. Re-run on resize, since a media query can
+    // change what is rendered.
+    const rendered = (el) => el !== null && el.getClientRects().length > 0;
+    function updateVisibility() {
+      for (const section of sections) {
+        section.link.hidden = !rendered(section.el);
+      }
+    }
+    updateVisibility();
+
     function update() {
       // The header moves as the page scrolls until it sticks, so the panel's
       // offset is re-published here rather than only at load.
@@ -265,15 +356,20 @@
       const pageProgress = scrollable > 0 ? Math.min(Math.max(scrollY / scrollable, 0), 1) : 1;
       box.style.setProperty("--rheo-contents-page-progress", pageProgress * 100 + "%");
 
+      // A hidden row is not a section: it takes no part in the active-row or
+      // progress tracking below, so a heading a consuming package hid does not
+      // pin the reading position or count as passed.
+      const visible = sections.filter((section) => !section.link.hidden);
+
       let activeLink = null;
-      sections.forEach((section, i) => {
+      visible.forEach((section, i) => {
         // A section runs until the next heading at the same depth or
         // shallower. That is what keeps a top-level heading active, and still
         // filling, while its own subsections scroll past.
         let end = docHeight;
-        for (let j = i + 1; j < sections.length; j++) {
-          if (sections[j].level <= section.level) {
-            end = top(sections[j].el);
+        for (let j = i + 1; j < visible.length; j++) {
+          if (visible[j].level <= section.level) {
+            end = top(visible[j].el);
             break;
           }
         }
@@ -329,10 +425,15 @@
 
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", () => {
+      updateVisibility();
       gapPx = null;
+      seat();
       setTop();
       onScroll();
     });
+    seat();
+    // Web fonts change the reserved element's width as they load.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(seat);
     setTop();
     update();
   }
