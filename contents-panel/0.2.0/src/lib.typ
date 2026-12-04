@@ -532,6 +532,11 @@
 // `follow` — keep the active row on the focal line as the reader scrolls the
 //   page (default `true`). `false` leaves the stack where the reader puts it;
 //   folding still never moves the row under them.
+// `scroll` — whether the stack is a scroll container (default `true`). `false`
+//   makes it one that never scrolls: no height cap, no overflow, hats not
+//   sticky, so a wheel or touch over it scrolls the page, and it behaves as
+//   `follow: false`. The stack is as tall as its content. Emits
+//   `data-scroll="false"`.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
 // `live` — for a whole book printed on ONE page (default `false`). The
@@ -560,6 +565,7 @@
   side: right,
   compress: none,
   follow: true,
+  scroll: true,
   focal: 0.33,
   live: false,
   reserve: "body",
@@ -595,6 +601,7 @@
     compress == none or (type(compress) == int and compress >= 0),
     message: "@rheo/contents-panel: `compress` must be none or a non-negative int — got " + repr(compress),
   )
+  assert(type(scroll) == bool, message: "@rheo/contents-panel: `scroll` must be true or false — got " + repr(scroll))
   assert(type(follow) == bool, message: "@rheo/contents-panel: `follow` must be true or false — got " + repr(follow))
   assert(type(live) == bool, message: "@rheo/contents-panel: `live` must be true or false — got " + repr(live))
   assert(
@@ -700,6 +707,7 @@
   if wrap != none { attrs.insert("data-rheo-panel-wrapped", "wrapped") }
   // Read by `contents.js`'s follow loop. Only the non-defaults are written.
   if not follow { attrs.insert("data-follow", "false") }
+  if not scroll { attrs.insert("data-scroll", "false") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   if live {
     attrs.insert("data-live", "true")
@@ -864,7 +872,7 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `focal` / `live` — the stack's, see `stack`.
+// `compress` / `follow` / `scroll` / `focal` / `live` — the stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
 //   then `stack(..before, own, ..after, ..)`, passing every placement argument
@@ -878,6 +886,7 @@
   fold: none,
   compress: none,
   follow: true,
+  scroll: true,
   focal: 0.33,
   live: false,
   title: auto,
@@ -1009,6 +1018,7 @@
     side: side,
     compress: compress,
     follow: follow,
+    scroll: scroll,
     focal: focal,
     live: live,
     reserve: reserve,

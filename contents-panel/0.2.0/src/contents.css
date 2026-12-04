@@ -423,6 +423,21 @@
   bottom: auto;
 }
 
+/* `scroll: false`: THE STACK DOES NOT SCROLL. No scroll container, so a wheel
+   or touch over it scrolls the page, and there is nothing for hats to stick
+   in. The stack itself stays placed (fixed or seated) as before. */
+.rheo-stack[data-scroll="false"] .rheo-stack-scroll {
+  overflow: visible;
+  max-height: none;
+  overscroll-behavior: auto;
+}
+
+.rheo-stack[data-scroll="false"] .rheo-panel-header {
+  position: relative;
+  top: auto;
+  bottom: auto;
+}
+
 /* The anchor `lib.typ` stamps before each tracked heading. It must occupy no
    space at all — it sits between the previous section's last paragraph and the
    next heading, where any height would read as a stray gap. `scroll-margin-top`
@@ -593,11 +608,22 @@
 
 /* ---- Strips ---------------------------------------------------------------
    A hat more than `stack(compress: n)` panels from the current one shrinks to
-   a strip: `--rheo-panel-strip-height` tall, its title hidden, coloured by its
-   state. The title comes back on hover as `::after`, from `data-label`, which
-   is anchored to the strip's TOP for an earlier panel (piled at the top of the
-   scroller, so it hangs down into the stack) and its BOTTOM for a later one,
-   so it never clips at the scroller's edge, and above its neighbours. */
+   a strip: `--rheo-panel-strip-height` tall, its title hidden. Every strip is
+   the same grey whether its panel is read or still to come: only the current
+   panel stands out. The title comes back on hover as `::after`, from
+   `data-label`, anchored to the strip's TOP so it covers the strip and hangs
+   DOWN from it, whichever side of the current panel the strip is on, and above
+   its neighbours.
+
+   A strip pinned at the scroller's bottom edge has its label clipped by the
+   scroller (`overflow-y: auto`), and it is left clipped rather than popped up.
+   MEASURED in headless Chromium: `padding-bottom` on the scroller of one hat
+   less one strip (18px) does give the label room, but a bottom-sticky hat then
+   pins 18px higher than its `bottom` (book-2's third hat sat 24px from the
+   edge, not the 6px its strip count gives), because sticky positions against
+   the scroller's padding box less its padding. That breaks `check.sh` block
+   14's hat-offset assertions, so no padding is used. In a `scroll: false`
+   stack nothing clips, and every label hangs down in full. */
 .rheo-stack-scroll > .rheo-panel-strip {
   height: var(--rheo-panel-strip-height);
   padding: 0;
@@ -608,10 +634,6 @@
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--rheo-panel-page-bg);
-}
-
-.rheo-stack-scroll > .rheo-panel-strip[data-state="read"] {
-  background-color: var(--rheo-panel-accent);
 }
 
 .rheo-panel-strip > * {
@@ -639,17 +661,8 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
 
-.rheo-panel-strip[data-state="read"]::after {
-  color: var(--rheo-panel-page-bg);
-  background: var(--rheo-panel-accent);
-}
-
-.rheo-panel-strip.rheo-panel-before::after {
+.rheo-panel-strip::after {
   top: 0;
-}
-
-.rheo-panel-strip.rheo-panel-after::after {
-  bottom: 0;
 }
 
 .rheo-stack-scroll > .rheo-panel-strip:hover {

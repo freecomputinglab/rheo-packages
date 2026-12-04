@@ -513,7 +513,10 @@
     //
     // `follow:` and `focal:` are the stack's (`lib.typ`); `follow: false`
     // turns following off and keeps compensation.
-    const follow = aside.dataset.follow !== "false";
+    // `data-scroll="false"` (`scroll: false`) has no scroller to follow in: it is `follow: false`, with
+    // no pause listeners and no `scrollTop` writes either.
+    const still = aside.dataset.scroll === "false";
+    const follow = !still && aside.dataset.follow !== "false";
     const focal = aside.dataset.focal !== undefined ? parseFloat(aside.dataset.focal) : 0.33;
     const EASE = 0.14;
 
@@ -522,7 +525,7 @@
     // page's own scroll position resumes it. `pointerdown` also catches a drag
     // on the scrollbar, which fires no wheel.
     let paused = false;
-    for (const type of ["wheel", "touchstart", "touchmove", "pointerdown"]) {
+    for (const type of still ? [] : ["wheel", "touchstart", "touchmove", "pointerdown"]) {
       scroller.addEventListener(type, () => {
         paused = true;
       }, { passive: true });
@@ -704,7 +707,7 @@
       const anchor = anchorRow();
       if (anchor !== lastAnchor) {
         measure(anchor);
-      } else if (anchor) {
+      } else if (anchor && !still) {
         const st = scroller.scrollTop;
         const shift = offOf(anchor) - lastOff + (st - lastSt);
         if (Math.abs(shift) > 0.01) {

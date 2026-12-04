@@ -35,7 +35,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html one-book.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html one-book.html still.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -442,6 +442,17 @@ if ob is not None:
         h = read(page)
         if h is not None and ("data-live" in h or "data-open" in h):
             fail(f"{page}: a stack that is not live carries live markup")
+
+# 6l. `scroll: false`, on still.html: the stack carries data-scroll="false" and
+#     no other page does.
+st = read("still.html")
+if st is not None:
+    if not re.search(r'<aside class="rheo-stack[^"]*"[^>]*\bdata-scroll="false"', st):
+        fail("still.html: the stack carries no data-scroll=\"false\"")
+    for page in ("one-book.html", "book-2.html", "stack.html", "index.html", "frame-stack.html"):
+        h = read(page)
+        if h is not None and "data-scroll" in h:
+            fail(f"{page}: a stack that scrolls carries data-scroll")
 
 # 6i. `--rheo-panel-top` BELONGS TO THE STACK. Two placed stacks on one page
 #     would fight over a value written on `<body>`, so no page may carry it in
@@ -928,6 +939,66 @@ PY
   fi
 else
   note "one-book.html: chromium not on PATH — live panels not checked"
+fi
+
+# 16. A STACK THAT DOES NOT SCROLL, on still.html (`scroll: false`,
+#     `compress: 0`), through `stack-test.js` as in 15. Scrolled into chapter
+#     Two: Two is current and open, every other hat is a strip, read and unread
+#     strips have the same computed background, and the scroller never
+#     scrolled (`scrollTop` 0, computed `overflow-y` visible).
+if command -v chromium >/dev/null 2>&1; then
+  still_copy="$H/_still_check.html"
+  python3 - "$H/still.html" "$still_copy" "$(realpath stack-test.js)" <<'PY'
+import sys
+src, dst, js = sys.argv[1:]
+s = open(src).read()
+open(dst, "w").write(s.replace("<head>", f'<head><script src="file://{js}"></script>', 1))
+PY
+  report=$(timeout 120 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+    --window-size=1440,900 --virtual-time-budget=30000 \
+    --dump-dom "file://$(realpath "$still_copy")" 2>/dev/null \
+    | python3 -c "
+import html, re, sys
+m = re.search(r'<pre id=\"REPORT\">(.*?)</pre>', sys.stdin.read(), re.S)
+print(html.unescape(m.group(1)) if m else '')
+")
+  rm -f "$still_copy"
+  if [ -z "$report" ]; then
+    note "still.html: stack-test.js wrote no report"
+  else
+    python3 - "$report" <<'PY' || fail=1
+import json, sys
+r = json.loads(sys.argv[1])
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print("FAIL: still.html: " + msg)
+        bad = True
+if "error" in r:
+    chk(False, "stack-test.js threw: " + r["error"])
+    sys.exit(1)
+if "live" not in r:
+    chk(False, "stack-test.js did not see a live stack")
+    sys.exit(1)
+T = r["live"]["two"]
+chk(T["labels"] == ["One", "Two", "Three", "End"], f"hats out of order: {T['labels']}")
+chk(T["states"] == ["read", "current", "unread", "unread"], f"in chapter Two the hats should read read, current, unread, unread, got {T['states']}")
+chk(T["open"] == ["Two"], f"only Two should be open, got {T['open']}")
+chk(T["strips"] == [True, False, True, True], f"every hat but Two should be a strip, got {T['strips']}")
+chk(T["bgs"][0] == T["bgs"][2] == T["bgs"][3], f"read and unread strips differ in background: {T['bgs']}")
+chk(T["bgs"][0] != T["bgs"][1], f"the current hat is no different from a strip: {T['bgs']}")
+for name in ("start", "two", "top"):
+    S = r["live"][name]
+    chk(S["scrollTop"] == 0, f"{name}: the scroller scrolled to {S['scrollTop']}")
+    chk(S["overflowY"] == "visible", f"{name}: the scroller's overflow-y is {S['overflowY']}, not visible")
+if not bad:
+    print("  still.html: scroll: false stack, Two current and open, the rest grey strips, scroller never scrolled")
+sys.exit(1 if bad else 0)
+PY
+  fi
+else
+  note "still.html: chromium not on PATH — scroll: false not checked"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi

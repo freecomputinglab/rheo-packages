@@ -239,7 +239,7 @@ heights.
 Every hat is `position: sticky` at both ends of the scroller, so the hats of
 earlier panels pile at its top and later ones at its bottom while the current
 panel's rows scroll between them; see *A book* below for that and for what
-`stack`'s `compress`, `follow`, `focal` and `live` do.
+`stack`'s `compress`, `follow`, `scroll`, `focal` and `live` do.
 
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
@@ -308,11 +308,23 @@ measures them, which is why a hat's height must be exact. Hats are painted with
 
 **Strips.** `stack(compress: n)` (and `contents`'s) turns a hat more than `n`
 panels from the current one into a strip, `--rheo-panel-strip-height` (`6px`)
-tall, its title hidden. Hovering shows the title from its `data-label`, hung
-from the strip's top for an earlier panel and its bottom for a later one, so it
-never clips at the scroller's edge. Without a current panel nothing is a strip.
-Strips too are written at build time, and follow the current panel in a live
-stack.
+tall, its title hidden. Every strip is the same grey, read or unread: only the
+current panel stands out. Hovering shows the title from its `data-label`, which
+always hangs DOWN from the strip, whichever side of the current panel it is on.
+In a scrolling stack the label of a strip pinned at the scroller's bottom edge is
+clipped by the scroller (room for it, as scroller padding, would move the sticky
+offsets); in a `scroll: false` stack nothing clips. Without a current panel
+nothing is a strip. Strips too are written at build time, and follow the current
+panel in a live stack.
+
+**A stack that does not scroll: `scroll: false`.** `stack(scroll: false)` (and
+`contents`'s) makes the stack as tall as what it holds: no height cap, no
+overflow, hats not sticky. A wheel or touch over it scrolls the page, and the
+stack never scrolls on its own, so it behaves as `follow: false` whatever
+`follow` says. States, folding, live switching and progress still run, and the
+stack stays placed as before; it writes `data-scroll="false"` on `.rheo-stack`.
+Pair it with `compress: 0` so a long book still fits the page height.
+`demo/rheo/content/still.typ` is the worked example.
 
 **Following.** The stack scrolls itself to hold the active row on a focal line,
 `stack(focal: 0.33)` of the way down the scroller, easing a fraction of the way
@@ -708,6 +720,7 @@ placement arguments, from `breakpoint` down, are `stack`'s, passed through.
 | `fold` | tree depth from which rows start closed, or `none` (default) |
 | `compress` | `stack`'s: panels either side of the current one that keep a full hat, or `none` (default) |
 | `follow` | `stack`'s: keep the active row on the focal line (default `true`) |
+| `scroll` | `stack`'s: `false` makes the stack not a scroll container, as tall as its content, with no following (default `true`; see *A book*) |
 | `focal` | `stack`'s: where that line is, as a fraction of the scroller's height (default `0.33`) |
 | `live` | `stack`'s: the script picks the current panel from the reading position, for a book on one page (default `false`; see *A book*) |
 

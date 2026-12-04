@@ -126,12 +126,17 @@
             href: r.querySelector("a").getAttribute("href"),
           })),
           strips: hats.map((h) => h.classList.contains("rheo-panel-strip")),
+          bgs: hats.map((h) => getComputedStyle(h).backgroundColor),
+          scrollTop: scroller.scrollTop,
+          overflowY: getComputedStyle(scroller).overflowY,
           pageHat: hats.filter((h) => h.classList.contains("rheo-contents-hat")).map((h) => h.dataset.label),
           off: s.off,
           focal: s.focal,
         };
       };
-      const elTop = (id) => document.getElementById(id).getBoundingClientRect().top + scrollY - 20;
+      // `still.html` labels its sections `s2-2`, not `c2-2`: one Typst pass
+      // shares labels across pages.
+      const elTop = (id) => (document.getElementById(id) || document.getElementById(id.replace("c", "s"))).getBoundingClientRect().top + scrollY - 20;
       report.live = { start: liveSnap(0) };
       await go(elTop("c2-2"));
       report.live.two = liveSnap("c2-2");
