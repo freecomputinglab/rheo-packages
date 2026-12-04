@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-cut-contents-panel-0-2-0-cbaf2b70
-closed: false
+closed: true
+closed-at: 2026-12-04T14:40:36+01:00
 ---
 Touches: .github/workflows/check.yml
 

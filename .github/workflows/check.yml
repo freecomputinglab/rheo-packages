@@ -107,3 +107,19 @@ jobs:
       # AFTER the namespace-symlink step above.
       - name: sidebar builds and its rheo demo asserts
         run: cd sidebar/0.1.1 && just check
+
+      # contents-panel's demo runtime checks drive headless Chromium by name:
+      # `check.sh` runs them only if `command -v chromium` succeeds, and FAILS
+      # rather than skips when it does not. The runner ships Google Chrome as
+      # `google-chrome`, so expose it under the name `check.sh` looks for.
+      - name: expose google-chrome as chromium
+        run: |
+          set -euo pipefail
+          sudo ln -sf "$(command -v google-chrome)" /usr/local/bin/chromium
+          chromium --version
+
+      # 0.2.0 only; 0.1.1 and 0.1.0 are released and frozen. `just check` builds
+      # `dist/`, compiles the rheo demo, asserts on the built HTML, and runs the
+      # headless-Chromium runtime checks.
+      - name: contents-panel builds and its rheo demo asserts
+        run: cd contents-panel/0.2.0 && just check
