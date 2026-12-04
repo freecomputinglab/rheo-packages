@@ -1,7 +1,7 @@
-// Three levels, with the default `separator: heading`. TWO rungs are drawn and
-// the third is FLATTENED into the second rather than dropped — a reader cannot
-// jump to an entry that is not listed. The `===` rows below must appear, as
-// subsection rows, numbered as siblings of the `==` they follow.
+// Three levels, with the default `separator: heading`. Every level is a real
+// tree level: the `===` rows below must appear, nested under the `==` they
+// follow and numbered beneath it (1.1.1), since a reader cannot jump to an
+// entry that is not listed.
 #set document(title: "Nested demo")
 #import "@rheo/contents-panel:0.2.0": contents
 
@@ -29,7 +29,7 @@ anywhere — the section was unreachable from the contents and nothing said so.
 
 === One point one point two
 
-A second third-level heading, so the flattening is visible as a run rather
+A second third-level heading, so the nesting is visible as a run rather
 than as a single row that could be a coincidence.
 
 == One point two
@@ -38,7 +38,7 @@ Back up to the second level, which must reset the numbering beneath it.
 
 = Second
 
-A second top-level section, so the top rung advances and everything below it
+A second top-level section, so the top level advances and everything below it
 starts again.
 
 == Two point one
