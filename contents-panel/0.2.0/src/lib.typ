@@ -52,49 +52,12 @@
 // project can take the box's shape without its list — see `panel.typ`, which
 // owns everything the two halves share. A frame is a panel, drawn by `stack`
 // below.
-#import "panel.typ": frame, _classes
+#import "panel.typ": frame, _classes, _SPACE, plain
 
 // ---- Text extraction -----------------------------------------------------
 
-// A markup space, as an element function. Typst gives a run of whitespace in
-// markup its own element rather than folding it into the neighbouring text,
-// and that element carries NO fields at all — no `text`, no `children`, no
-// `body` — so every branch below misses it.
-#let _SPACE = [ ].func()
-
-// Content -> plain string, for the slug. Same shape as `@rheo/sitemap`'s
-// `core.typ` `plain`, restated rather than imported: this package deliberately
-// has no dependency on that one.
-//
-// THE SPACE CASE IS NOT AN EDGE CASE. Any heading mixing text with inline
-// markup is a sequence whose word gaps are `_SPACE` elements, and without the
-// branch below they vanish: `== Planning with \`beads\`` came out
-// "Planning withbeads", both as the row's label and — worse, because it is a
-// url — as the anchor `#planning-withbeads`. MEASURED on waterline's
-// ohrg.org: 5 rows across 3 posts, every one of them a heading carrying a
-// `raw` or an `emph`. A heading of plain text has no `_SPACE` children to
-// lose, which is why this survived the demo.
-//
-// `linebreak` collapses to a space for the same reason a browser does it: a
-// row is one line, and the two halves of a broken heading must not run
-// together into one word.
-#let plain(c) = {
-  if type(c) == str {
-    c
-  } else if type(c) != content {
-    ""
-  } else if c.func() == _SPACE or c.func() == linebreak {
-    " "
-  } else if c.has("text") {
-    c.text
-  } else if c.has("children") {
-    c.children.map(plain).fold("", (a, b) => a + b)
-  } else if c.has("body") {
-    plain(c.body)
-  } else {
-    ""
-  }
-}
+// `plain`, content -> plain string, lives in `panel.typ` with the frame, which
+// needs it for a hat's `data-label`; it is imported above and re-exported.
 
 // Content -> content, for the row's label, keeping the heading's own inline
 // markup: a `raw` stays a `<code>`, an `emph` stays an `<em>`. The label used
@@ -403,7 +366,16 @@
 // The rows of indices `from..to` that sit at tree level `level`, each followed
 // by its own nested list when it has children. Recursive: a row's children are
 // the run after it that is deeper than `level`.
-#let _rows(entries, levels, from, to, level, class) = {
+//
+// AN ITEM WITH CHILDREN IS OPEN OR CLOSED, and the base state is written here,
+// at build time, so the page is right before any script runs: closed from
+// tree depth `fold` down, open above it, all open with `fold: none`.
+// `contents.js` then opens the active row's ancestors and whatever the reader
+// toggles. The child list sits in a `.rheo-contents-kids` wrapper because the
+// fallback animation (`grid-template-rows: 0fr` -> `1fr`) needs a grid
+// container around the thing it collapses; the list's own padding stays on the
+// list, inside that wrapper, or every closed list would leak it.
+#let _rows(entries, levels, from, to, level, class, fold) = {
   let items = ()
   let i = from
   while i < to {
@@ -411,7 +383,15 @@
     while j < to and levels.at(j) > level { j += 1 }
     let e = entries.at(i)
     let number = e.at("number", default: none)
-    let attrs = (class: "rheo-contents-item", "data-level": str(level))
+    let kids = j > i + 1
+    let open = fold == none or level < fold
+    let attrs = (
+      class: _classes(
+        "rheo-contents-item",
+        if kids { if open { "rheo-contents-open" } else { "rheo-contents-closed" } },
+      ),
+      "data-level": str(level),
+    )
     if e.at("id", default: none) != none { attrs.insert("data-id", e.id) }
     items.push(html.elem("li", attrs: attrs, {
       // The `<a>` `link()` makes takes no attributes, so the row's class sits
@@ -423,8 +403,24 @@
         // `rich`, not `plain`: the row keeps the heading's own inline markup.
         html.elem("span", attrs: (class: "rheo-contents-label"), if type(e.title) == str { e.title } else { rich(e.title) })
       }))
-      if j > i + 1 {
-        _rows(entries, levels, i + 1, j, level + 1, "rheo-contents-children")
+      if kids {
+        // The manual disclosure. A sibling of the row rather than inside it,
+        // since the row is the `<a>`'s grid and a button inside a link is
+        // invalid. Its glyph is drawn by `contents.css`.
+        html.elem(
+          "button",
+          attrs: (
+            class: "rheo-contents-toggle",
+            type: "button",
+            "aria-expanded": if open { "true" } else { "false" },
+            "aria-label": "Subsections of " + plain(e.title),
+          ),
+        )
+        html.elem(
+          "div",
+          attrs: (class: "rheo-contents-kids"),
+          _rows(entries, levels, i + 1, j, level + 1, "rheo-contents-children", fold),
+        )
       }
     }))
     i = j
@@ -459,10 +455,17 @@
 // `page` — this is the page's OWN panel, so its hat is also the
 //   page-progress track. `contents` sets it on the panel it draws; a panel of
 //   another page reports no progress through this one.
+// `state` / `open` — see `frame`. A `"read"` panel draws every row as passed.
+// `fold` — `none`, or the tree depth from which an item's children start
+//   closed. The active row's ancestors open as the reader reaches them, and an
+//   item the reader toggles stays as they left it until the page is left.
 #let panel(
   entries: (),
   title: none,
   href: none,
+  state: none,
+  open: auto,
+  fold: none,
   min-entries: 1,
   top: false,
   aria-label: auto,
@@ -470,17 +473,25 @@
   page: false,
 ) = {
   if entries.len() < min-entries { return none }
+  assert(
+    fold == none or (type(fold) == int and fold >= 1),
+    message: "@rheo/contents-panel: `fold` must be none or an int from 1 — got " + repr(fold),
+  )
   let levels = _levels(entries)
   let cap = if title != none and href != none { link(href, title) } else { title }
   frame(
     cap-text: cap,
+    label: if title == none { none } else { plain(title) },
+    state: state,
+    open: open,
     top: top,
     aria-label: if aria-label == auto { "Contents" } else { aria-label },
     rookery: rookery,
     box-class: "rheo-contents-box",
     hat-class: if page { "rheo-contents-hat" },
+    box-attrs: if fold != none { ("data-fold": str(fold)) } else { (:) },
     if entries.len() > 0 {
-      _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list")
+      _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list", fold)
     },
   ) + (paged: none)
 }
@@ -502,7 +513,7 @@
 //       div.rheo-panel-header[data-panel=0], div.rheo-panel-body[data-panel=0],
 //       div.rheo-panel-header[data-panel=1], div.rheo-panel-body[data-panel=1]
 //
-// A panel is not a wrapper element because a hat is going to be pinned to the
+// A panel is not a wrapper element because a hat is pinned to the
 // scroller's edges with `position: sticky`, and a sticky element is clamped
 // inside its parent: MEASURED in `docs/spikes/contents-stack/`, hats inside a
 // per-panel box float mid-stack. `display: contents` on a wrapper would also
@@ -514,9 +525,29 @@
 // `side`, `reserve`, `breakpoint`, `offset-selector`, `align-selector`, `wrap`
 //   — see `contents`, which passes its own straight through.
 // `aria-label` — the name of the scroller's `nav` landmark.
+// `compress` — `none`, or how many panels either side of the current one keep
+//   a full hat. Further than that a hat is a STRIP, `--rheo-panel-strip-height`
+//   tall with its title shown on hover, so a long book's stack stays short.
+//   Needs a panel with `state: "current"`; without one nothing is a strip.
+// `follow` — keep the active row on the focal line as the reader scrolls the
+//   page (default `true`). `false` leaves the stack where the reader puts it;
+//   folding still never moves the row under them.
+// `focal` — where the active row is held, as a fraction of the scroller's
+//   height from its top (default `0.33`).
+//
+// EVERY HAT IS STICKY AT BOTH ENDS. Its `top` is the summed height of the hats
+// before it and its `bottom` of those after, so earlier pages' hats pile at
+// the top of the scroller and later pages' at the bottom. Both are pure
+// functions of the hat's position and the hat heights, so they are written
+// here as counts (see `frame`'s `place`) and `contents.css` multiplies them
+// out. Measured in `docs/spikes/contents-stack/`: it only works because every
+// hat is a direct child of the scroller.
 #let stack(
   ..panels,
   side: right,
+  compress: none,
+  follow: true,
+  focal: 0.33,
   reserve: "body",
   breakpoint: "64rem",
   offset-selector: none,
@@ -546,6 +577,15 @@
     message: "@rheo/contents-panel: `wrap` and `reserve` cannot be combined — a wrapped "
       + "stack is in the flow and reserves nothing; pass `reserve: none`",
   )
+  assert(
+    compress == none or (type(compress) == int and compress >= 0),
+    message: "@rheo/contents-panel: `compress` must be none or a non-negative int — got " + repr(compress),
+  )
+  assert(type(follow) == bool, message: "@rheo/contents-panel: `follow` must be true or false — got " + repr(follow))
+  assert(
+    type(focal) in (int, float) and focal >= 0 and focal <= 1,
+    message: "@rheo/contents-panel: `focal` must be a number from 0 to 1 — got " + repr(focal),
+  )
   let ps = panels.pos().filter(p => p != none)
   for p in ps {
     assert(
@@ -555,6 +595,24 @@
     )
   }
   if ps.len() == 0 { return none }
+
+  // Where each hat sits relative to the current panel, and whether it is a
+  // strip. Panels with no hat take no part: they have no height to sum.
+  let current = ps.position(p => p.at("state", default: none) == "current")
+  let places = ps.enumerate().map(((i, p)) => (
+    has: p.hat != none,
+    strip: p.hat != none and compress != none and current != none and calc.abs(i - current) > compress,
+    side: if current == none or i == current { none } else if i < current { "before" } else { "after" },
+  ))
+  let count(xs, strip) = xs.filter(x => x.has and x.strip == strip).len()
+  let places = places.enumerate().map(((i, x)) => x + (
+    offsets: (
+      hats-before: count(places.slice(0, i), false),
+      strips-before: count(places.slice(0, i), true),
+      hats-after: count(places.slice(i + 1), false),
+      strips-after: count(places.slice(i + 1), true),
+    ),
+  ))
 
   // Both rules are emitted here rather than living in `contents.css` because
   // both are keyed to `breakpoint:`, which cannot be a custom property —
@@ -577,11 +635,16 @@
       "@media (max-width: " + breakpoint + ") {"
         + " .rheo-stack { position: static; width: auto; max-width: none;"
         + " margin: 0 0 1.5rem; }"
-        // NO HAT ON A PHONE. In the flow, directly under the page's own title,
-        // it repeats that title and the rule reads as a stray mark. The
-        // page-progress fill goes with it, and is no loss: a static block does
-        // not track scrolling.
-        + " .rheo-stack .rheo-panel-header { display: none; }"
+        // NO STICKY HATS: with no height budget there is no scroller for them
+        // to pile against, and a sticky hat in the flow would stick to the
+        // viewport instead.
+        + " .rheo-stack .rheo-panel-header { position: relative; top: auto; bottom: auto; }"
+        // NO HAT ON A PHONE FOR A STACK OF ONE. In the flow, directly under the
+        // page's own title, it repeats that title and the rule reads as a
+        // stray mark; the page-progress fill goes with it, and is no loss. A
+        // stack of several keeps its hats — they are the other pages' names,
+        // and a folded panel is nothing else.
+        + " .rheo-stack-scroll > .rheo-panel-header:first-child:nth-last-child(2) { display: none; }"
         // In the flow there is no viewport to budget against: the stack is as
         // tall as what it holds.
         + " .rheo-stack-scroll { max-height: none; overflow: visible; } }"
@@ -611,6 +674,9 @@
   // `wrap:` hands the stack to a container of the caller's own choosing, and
   // `contents.css` drops a stack carrying this back into the flow.
   if wrap != none { attrs.insert("data-rheo-panel-wrapped", "wrapped") }
+  // Read by `contents.js`'s follow loop. Only the non-defaults are written.
+  if not follow { attrs.insert("data-follow", "false") }
+  if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   // Read by `contents.js` off the stack.
   if offset-selector != none { attrs.insert("data-offset-selector", offset-selector) }
   if align-selector != none { attrs.insert("data-align-selector", align-selector) }
@@ -641,7 +707,7 @@
         html.elem("nav", attrs: (class: "rheo-stack-scroll", "aria-label": aria-label), {
           for (i, p) in ps.enumerate() {
             let id = if p.hat != none { "rheo-stack-" + str(k) + "-hat-" + str(i) }
-            if p.hat != none { (p.hat)(i, id) }
+            if p.hat != none { (p.hat)(i, id, place: places.at(i)) }
             (p.body)(i, id)
           }
         }),
@@ -767,6 +833,10 @@
 //   instead of the package pinning it with `position: fixed`. When given, the
 //   stack carries `data-rheo-panel-wrapped` and the CSS drops it back into the
 //   flow, since its container now decides where it sits.
+// `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
+//   is `"current"` unless the caller says otherwise, since a page is what the
+//   reader is reading.
+// `compress` / `follow` / `focal` — the stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
 //   then `stack(..before, own, ..after, ..)`, passing every placement argument
@@ -775,6 +845,12 @@
 #let contents(
   before: (),
   after: (),
+  state: "current",
+  open: auto,
+  fold: none,
+  compress: none,
+  follow: true,
+  focal: 0.33,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -902,6 +978,9 @@
     own,
     ..after,
     side: side,
+    compress: compress,
+    follow: follow,
+    focal: focal,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,
@@ -973,6 +1052,9 @@
           entries: list,
           title: heading-text,
           top: top,
+          state: state,
+          open: open,
+          fold: fold,
           // In rookery mode the stack is emitted INSIDE the idea box it lists
           // the sections of, so it inherits that box's inline `--idea-*`
           // theme; `rookery:` adds the class `contents.css` maps them under.

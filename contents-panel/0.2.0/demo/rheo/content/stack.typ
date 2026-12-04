@@ -8,7 +8,7 @@
 //   - "Later", `min-entries: 0` with no entries, so a hat and no rows.
 //
 // The markup inside the scroller must be FLAT — every hat and body a direct
-// child of `.rheo-stack-scroll` — since that is what lets a later version pin
+// child of `.rheo-stack-scroll` — since that is what lets the stack pin
 // the hats with `position: sticky`. `check.sh` asserts it.
 #set document(title: "Stack demo")
 #import "@rheo/contents-panel:0.2.0": contents, panel

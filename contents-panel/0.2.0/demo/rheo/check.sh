@@ -35,7 +35,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -63,8 +63,8 @@ def read(page):
 # A row is `li.rheo-contents-item > span.rheo-contents-link > a`; `LINK` yields
 # (the item's data-level, the fragment id) for same-page rows, `LEVEL` the
 # data-level of every row.
-LINK = r'<li class="rheo-contents-item" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link"><a href="#([^"]+)"'
-LEVEL = r'<li class="rheo-contents-item" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link">'
+LINK = r'<li class="rheo-contents-item[^"]*" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link"><a href="#([^"]+)"'
+LEVEL = r'<li class="rheo-contents-item[^"]*" data-level="([0-9]+)"[^>]*><span class="rheo-contents-link">'
 LABEL = r'<span class="rheo-contents-label">([^<]*)</span>'
 NUM = r'<span class="rheo-contents-num">([^<]*)</span>'
 ANCHOR = r'<div class="rheo-contents-anchor"[^>]*id="([^"]+)"'
@@ -268,7 +268,7 @@ for _name, _h in [(n, p["html"]) for n, p in pages.items()] + (
 #
 #     THE MARKUP MUST BE FLAT: every hat and every body a DIRECT child of the
 #     scroller, sharing a `data-panel` index, with no element per panel. The
-#     next version pins hats with `position: sticky`, which clamps a hat
+#     stack pins hats with `position: sticky`, which clamps a hat
 #     inside its parent, so a wrapper per panel would float the hats
 #     mid-stack. Parsed rather than matched, since flatness is about depth.
 from html.parser import HTMLParser
@@ -367,6 +367,55 @@ if fsh is not None:
     if [a.get("data-panel") for _, a in kids] != ["0", "0", "1", "1"]:
         fail(f"frame-stack.html: not a flat run of two panels: {kids}")
 
+# 6j. STATES AND FOLDING, on book-2.html: the middle page of a three-page
+#     book, whose stack is Preface, book one, book two (its own), book three,
+#     Appendix. The hats' states must run read, read, current, unread, unread
+#     — book one's panel read, its own current, book three's unread — and
+#     every panel but the page's own is folded to its hat. `fold: 2` must be
+#     in the HTML ITSELF, before any script: every item at tree depth 2 or
+#     deeper that has children is closed, and every one above it open. And
+#     `compress: 1` makes the two panels two away from the current one strips,
+#     each with the `data-label` its hover title reads.
+b2 = read("book-2.html")
+if b2 is not None:
+    kids = (scroll_children(b2) or [[]])[0]
+    hats = [a for _, a in kids if "rheo-panel-header" in classes(a)]
+    bodies = [a for _, a in kids if "rheo-panel-body" in classes(a)]
+    states = [a.get("data-state") for a in hats]
+    if states != ["read", "read", "current", "unread", "unread"]:
+        fail(f"book-2.html: hat states should be read, read, current, unread, unread — got {states}")
+    if [a.get("data-state") for a in bodies] != states:
+        fail("book-2.html: a body's data-state differs from its hat's")
+    labels = [a.get("data-label") for a in hats]
+    if labels != ["Preface", "Book one", "Book two", "Book three", "Appendix"]:
+        fail(f"book-2.html: hats out of order, or a data-label missing: {labels}")
+    folded = [("rheo-panel-folded" in classes(a)) for a in bodies]
+    if folded != [True, True, False, True, True]:
+        fail(f"book-2.html: only the page's own body should be open, folded = {folded}")
+    strips = [("rheo-panel-strip" in classes(a)) for a in hats]
+    if strips != [True, False, False, False, True]:
+        fail(f"book-2.html: with compress: 1 exactly the hats two away should be strips, got {strips}")
+    # The sticky offsets, as counts: book one's hat has one strip above it, book
+    # three's one strip below it.
+    if "--rheo-panel-strips-before: 1" not in (hats[1].get("style") or ""):
+        fail(f"book-2.html: book one's hat does not count the strip above it: {hats[1].get('style')}")
+    if "--rheo-panel-strips-after: 1" not in (hats[3].get("style") or ""):
+        fail(f"book-2.html: book three's hat does not count the strip below it: {hats[3].get('style')}")
+    m = re.search(r'<div class="rheo-panel-body[^"]*" data-panel="2"(.*?)</div>\s*<div class="rheo-panel-header', b2, re.S)
+    own = m.group(1) if m else ""
+    items = re.findall(r'<li class="rheo-contents-item([^"]*)" data-level="([0-9]+)"', own)
+    parents = [(c.strip(), int(l)) for c, l in items if c.strip()]
+    if not any(l >= 2 for _, l in parents):
+        fail("book-2.html: no item at depth 2 or deeper has children, so fold: 2 is untested")
+    wrong = [(c, l) for c, l in parents if (c == "rheo-contents-open") != (l < 2)]
+    if wrong:
+        fail(f"book-2.html: fold: 2 not written into the HTML — items in the wrong state: {wrong}")
+    if not re.search(r'<button class="rheo-contents-toggle" type="button" aria-expanded="false"', own):
+        fail("book-2.html: a closed item has no toggle with aria-expanded=false")
+    # The page's own rows target this page; the other books' rows another.
+    if not re.search(r'href="book-1\.html#', b2) or not re.search(r'href="book-3\.html#', b2):
+        fail("book-2.html: the other books' rows do not link to their pages")
+
 # 6i. `--rheo-panel-top` BELONGS TO THE STACK. Two placed stacks on one page
 #     would fight over a value written on `<body>`, so no page may carry it in
 #     an inline style there. (The runtime half is in the geometry probe.)
@@ -394,7 +443,7 @@ if "nested.html" in pages:
     # A depth-3 item sits in a children list inside a children list.
     if not re.search(
         r'<ol class="rheo-contents-children">(?:(?!</ol>).)*?<ol class="rheo-contents-children">'
-        r'<li class="rheo-contents-item" data-level="3"',
+        r'<li class="rheo-contents-item[^"]*" data-level="3"',
         p["html"],
     ):
         fail("nested.html: a depth-3 entry is not in a list nested two deep")
@@ -428,7 +477,7 @@ if "index.html" in pages:
     p = pages["index.html"]
     if "1.1" not in p["nums"]:
         fail(f"index.html: no nested numbering, so no subsection was drawn: {p['nums']}")
-    if not re.search(r'<ol class="rheo-contents-children"><li class="rheo-contents-item" data-level="2"', p["html"]):
+    if not re.search(r'<ol class="rheo-contents-children"><li class="rheo-contents-item[^"]*" data-level="2"', p["html"]):
         fail("index.html: no nested children list — the second level is not being nested")
     notes = [t for _, t in p["links"] if re.fullmatch(r"notes(-\d+)?", t)]
     if sorted(notes) != ["notes", "notes-2"]:
@@ -471,19 +520,19 @@ if "numbers.html" in pages:
 eh = read("entries.html")
 if eh is not None:
     if not re.search(
-        r'<li class="rheo-contents-item" data-level="1"><span class="rheo-contents-link"><a href="#one">'
-        r'(?:(?!</li>).)*</a></span><ol class="rheo-contents-children">'
-        r'<li class="rheo-contents-item" data-level="2">(?:(?!</li>).)*One a',
+        r'<li class="rheo-contents-item[^"]*" data-level="1"><span class="rheo-contents-link"><a href="#one">'
+        r'(?:(?!</li>).)*</a></span><button[^>]*></button><div class="rheo-contents-kids"><ol class="rheo-contents-children">'
+        r'<li class="rheo-contents-item[^"]*" data-level="2">(?:(?!</li>).)*One a',
         eh,
     ):
         fail("entries.html: 'One a' is not in a rheo-contents-children list under 'One'")
-    if not re.search(r'<li class="rheo-contents-item" data-level="2"><span class="rheo-contents-link"><a href="#deep">', eh):
+    if not re.search(r'<li class="rheo-contents-item[^"]*" data-level="2"><span class="rheo-contents-link"><a href="#deep">', eh):
         fail("entries.html: 'Deep' is not at data-level 2")
     if not re.search(
-        r'<ol class="rheo-contents-children"><li class="rheo-contents-item" data-level="2">'
+        r'<ol class="rheo-contents-children"><li class="rheo-contents-item[^"]*" data-level="2">'
         r'<span class="rheo-contents-link"><a href="#deep">',
         eh,
-    ) or not re.search(r'Alpha elsewhere</span></a></span><ol class="rheo-contents-children"><li[^>]*data-level="2"><span class="rheo-contents-link"><a href="#deep"', eh):
+    ) or not re.search(r'Alpha elsewhere</span></a></span><button[^>]*></button><div class="rheo-contents-kids"><ol class="rheo-contents-children"><li[^>]*data-level="2"><span class="rheo-contents-link"><a href="#deep"', eh):
         fail("entries.html: 'Deep' is not nested under 'Alpha elsewhere'")
     if not re.search(r'<a href="entries-target\.html#[^"]+"><span class="rheo-contents-num">2</span><span class="rheo-contents-label">Alpha elsewhere', eh):
         fail("entries.html: 'Alpha elsewhere' does not link to entries-target.html#<id>")
@@ -688,6 +737,96 @@ print('  side.html: title on the number column')
   fi
 else
   note "nested.html: chromium not on PATH — geometry not checked"
+fi
+
+# 14. FOLD AND FOLLOW, on book-2.html, through `stack-test.js`: a copy of the
+#     page with that script first in `<head>` scrolls the page in steps and
+#     reports what the stack did in `<pre id="REPORT">`. Asserted:
+#
+#     - after scrolling onto a depth-3 heading, the open items at depth 2 and
+#       deeper (`fold: 2`) are EXACTLY its ancestors at those depths: the
+#       path opened, the previous path closed, its own children not opened;
+#     - the active row has settled within 4px of the focal line;
+#     - the earlier hat (book one) is stuck at its computed `top` and the
+#       later one (book three) at its computed `bottom`, within 1px;
+#     - each strip is no taller than `--rheo-panel-strip-height` plus 1px.
+#
+#     Headless Chromium runs one animation frame under virtual time, which
+#     is why the script shims it; a run of about a dozen steps wants a budget
+#     of at least 60s.
+if command -v chromium >/dev/null 2>&1; then
+  stack_copy="$H/_stack_check.html"
+  python3 - "$H/book-2.html" "$stack_copy" "$(realpath stack-test.js)" <<'PY'
+import sys
+src, dst, js = sys.argv[1:]
+s = open(src).read()
+open(dst, "w").write(s.replace("<head>", f'<head><script src="file://{js}"></script>', 1))
+PY
+  report=$(timeout 120 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+    --window-size=1440,900 --virtual-time-budget=90000 \
+    --dump-dom "file://$(realpath "$stack_copy")" 2>/dev/null \
+    | python3 -c "
+import html, re, sys
+m = re.search(r'<pre id=\"REPORT\">(.*?)</pre>', sys.stdin.read(), re.S)
+print(html.unescape(m.group(1)) if m else '')
+")
+  rm -f "$stack_copy"
+  if [ -z "$report" ]; then
+    note "book-2.html: stack-test.js wrote no report"
+  else
+    python3 - "$report" <<'PY' || fail=1
+import json, sys
+r = json.loads(sys.argv[1])
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print("FAIL: book-2.html: " + msg)
+        bad = True
+if "error" in r:
+    chk(False, "stack-test.js threw: " + r["error"])
+    sys.exit(1)
+f, lv = r["final"], r["levels"]
+chk(f["active"] == r["target"], f"the active row should be {r['target']}, got {f['active']}")
+deep_open = sorted(i for i in f["open"] if lv[i] >= 2)
+deep_path = sorted(i for i in r["ancestors"] if lv[i] >= 2)
+chk(deep_path != [], "the target has no ancestor at depth 2, so the path is untested")
+chk(deep_open == deep_path, f"open items at depth >= 2 should be exactly the target's ancestors {deep_path}, got {deep_open}")
+chk(all(i in f["open"] for i in r["ancestors"]), f"an ancestor of the target is closed: open {f['open']}")
+chk(f["closedMax"] < 0.5, f"a closed list still takes {f['closedMax']}px")
+chk(f["openMin"] > 5, f"an open list is only {f['openMin']}px tall")
+chk(f["closedVisible"] == 0, f"{f['closedVisible']} closed lists are not visibility: hidden, so their links stay in the tab order")
+chk(abs(f["off"] - f["focal"]) <= 4, f"the active row is {f['off']}px down the stack, not within 4px of the focal line {f['focal']}")
+# A hat's computed offset is the summed height of the hats before it (for
+# `top`) or after it (for `bottom`), and a stuck hat sits exactly there.
+hs = f["hats"]
+names = [h["label"] for h in hs]
+for name, edge in (("Book one", "top"), ("Book two", "top"), ("Book three", "bottom")):
+    i = names.index(name)
+    others = hs[:i] if edge == "top" else hs[i + 1:]
+    want = sum(h["height"] for h in others)
+    css = hs[i]["cssTop" if edge == "top" else "cssBottom"]
+    chk(abs(css - want) <= 1, f"{name}'s hat has {edge} {css}px, but the hats {'before' if edge == 'top' else 'after'} it sum to {want}px")
+    chk(abs(hs[i][edge] - css) <= 1, f"{name}'s hat is {hs[i][edge]}px from the {edge}, not stuck at its {css}px")
+strips = [h for h in f["hats"] if h["strip"]]
+chk(len(strips) == 2, f"expected two strips, got {len(strips)}")
+for h in strips:
+    chk(h["height"] <= r["stripHeight"] + 1, f"strip {h['label']} is {h['height']}px tall, over {r['stripHeight']}px")
+# Every step on the way down kept the active row on the line, unless the
+# stack had run out of room to scroll (the foot of the page).
+room = r["scrollHeight"] - r["scrollerHeight"]
+for s in r["steps"]:
+    if s["active"] and s["scrollTop"] < room - 1:
+        chk(abs(s["off"] - s["focal"]) <= 4, f"at y={s['y']} the active row sat {s['off']}px down, focal {s['focal']}")
+if not bad:
+    print(f"  book-2.html: {len(r['steps'])} scroll steps, path {deep_path} open alone, row {abs(f['off'] - f['focal']):.1f}px off the focal line, hats stuck at their offsets, strips {r['stripHeight']:g}px"
+          + ("" if r["interpolateSize"] else " (grid fallback)")
+          + (f", {r['stalled']} stalled transitions started by hand" if r.get("stalled") else ""))
+sys.exit(1 if bad else 0)
+PY
+  fi
+else
+  note "book-2.html: chromium not on PATH — fold and follow not checked"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi

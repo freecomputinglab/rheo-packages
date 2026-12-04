@@ -91,6 +91,9 @@
      One line of title plus both pads, resolved where it is used, so the `em`
      is the panel's own font size. */
   --rheo-panel-hat-height: calc(1em + var(--rheo-panel-hat-pad-top) + var(--rheo-panel-hat-pad-bottom));
+  /* A STRIP'S EXACT HEIGHT: the hat of a panel more than `compress:` panels
+     from the current one. Exact for the same reason the hat's is. */
+  --rheo-panel-strip-height: 6px;
   /* The hat: a short rule, then the title. `--rheo-panel-rule-width` is
      its thickness and `--rheo-panel-pad` its length. */
   --rheo-panel-rule-width: 2px;
@@ -120,6 +123,8 @@
 
   /* Between one panel's body and the next panel's hat. */
   --rheo-stack-gap: 1.5rem;
+  /* How long an item's children take to open or close. */
+  --rheo-contents-fold-time: 0.25s;
   /* Kept clear below a pinned stack. The scroller's height budget is the
      viewport less `--rheo-panel-top` and this. */
   --rheo-stack-bottom: 2rem;
@@ -429,6 +434,14 @@
   overflow: visible;
 }
 
+/* A wrapped stack has no scroller of its own for its hats to pile against, so
+   they are not sticky: a sticky hat in the flow would stick to the viewport. */
+.rheo-stack[data-rheo-panel-wrapped] .rheo-panel-header {
+  position: relative;
+  top: auto;
+  bottom: auto;
+}
+
 /* The anchor `lib.typ` stamps before each tracked heading. It must occupy no
    space at all — it sits between the previous section's last paragraph and the
    next heading, where any height would read as a stray gap. `scroll-margin-top`
@@ -519,6 +532,156 @@
   margin-bottom: calc(-1 * var(--rheo-panel-hat-pad-bottom));
 }
 
+/* STICKY AT BOTH ENDS. Inside the scroller a hat sticks to whichever edge it
+   would leave by: its `top` is the summed height of the hats before it, its
+   `bottom` of those after, so the hats of earlier pages pile at the top and
+   later ones at the bottom while the current panel's rows scroll between.
+   `lib.typ`'s `stack` writes the four counts inline on each hat, and they are
+   multiplied out here against the two exact heights, so nothing is measured.
+
+   Above the rows (`z-index`), and painted with the page's own colour, since
+   rows scroll underneath. A child selector, so the flow rules — a phone, a
+   `wrap:` — can turn it back into an ordinary block. */
+.rheo-stack-scroll > .rheo-panel-header {
+  position: sticky;
+  top: calc(
+    var(--rheo-panel-hats-before, 0) * var(--rheo-panel-hat-height)
+      + var(--rheo-panel-strips-before, 0) * var(--rheo-panel-strip-height)
+  );
+  bottom: calc(
+    var(--rheo-panel-hats-after, 0) * var(--rheo-panel-hat-height)
+      + var(--rheo-panel-strips-after, 0) * var(--rheo-panel-strip-height)
+  );
+  z-index: 2;
+  background-color: var(--rheo-panel-page-bg);
+}
+
+/* A hat title with `href:` is a link, and must still read as the title: the
+   browser's blue underline was what it got. Underlined on hover only. */
+.rheo-panel-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rheo-panel-title a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+/* ---- States ---------------------------------------------------------------
+   `data-state` on a hat and its body, from `panel(state: ..)`: where the panel
+   sits in the reader's progress through a book.
+
+   READ: the hat is filled with the accent and every row is drawn passed. */
+.rheo-panel-header[data-state="read"] {
+  background-color: var(--rheo-panel-accent);
+  color: var(--rheo-panel-page-bg);
+}
+
+.rheo-panel-body[data-state="read"] .rheo-contents-link,
+.rheo-panel-body[data-state="read"] .rheo-contents-num {
+  color: var(--rheo-contents-accent);
+}
+
+/* CURRENT: an accent outline, and the title in the accent. Only in a stack of
+   several, where it tells the current page from the others: `contents` makes
+   every page's own panel current, and a stack of one has nothing to tell it
+   from, so it keeps the plain hat it had in 0.1.1. */
+.rheo-stack-scroll > .rheo-panel-header[data-state="current"]:not(:first-child:nth-last-child(2)) {
+  color: var(--rheo-panel-accent);
+  outline: 1px solid var(--rheo-panel-accent);
+  outline-offset: -1px;
+}
+
+/* UNREAD: faint. */
+.rheo-panel-header[data-state="unread"] > .rheo-panel-title {
+  opacity: 0.55;
+}
+
+/* FOLDED: the hat alone. The body leaves the stack, and with it the gap that
+   would separate it from the next panel, so folded hats sit hat on hat. The
+   hat's negative bottom margin seats a body on its rule; with no body under
+   it, it would pull the next hat up over that rule instead. */
+.rheo-panel-body.rheo-panel-folded {
+  display: none;
+}
+
+.rheo-panel-header.rheo-panel-folded {
+  margin-bottom: 0;
+}
+
+.rheo-panel-body.rheo-panel-folded + * {
+  margin-top: 0;
+}
+
+/* ---- Strips ---------------------------------------------------------------
+   A hat more than `stack(compress: n)` panels from the current one shrinks to
+   a strip: `--rheo-panel-strip-height` tall, its title hidden, coloured by its
+   state. The title comes back on hover as `::after`, from `data-label`, which
+   is anchored to the strip's TOP for an earlier panel (piled at the top of the
+   scroller, so it hangs down into the stack) and its BOTTOM for a later one,
+   so it never clips at the scroller's edge, and above its neighbours. */
+.rheo-stack-scroll > .rheo-panel-strip {
+  height: var(--rheo-panel-strip-height);
+  padding: 0;
+  margin-bottom: 0;
+  background-color: color-mix(in srgb, var(--rheo-panel-title-fg) 35%, var(--rheo-panel-page-bg));
+  /* A hairline of page between neighbouring strips, inside the exact height. */
+  border-bottom: 1px solid var(--rheo-panel-page-bg);
+}
+
+.rheo-stack-scroll > .rheo-panel-strip[data-state="read"] {
+  background-color: var(--rheo-panel-accent);
+}
+
+.rheo-panel-strip > *,
+.rheo-panel-strip::before {
+  display: none;
+}
+
+.rheo-panel-strip::after {
+  content: attr(data-label);
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  height: var(--rheo-panel-hat-height);
+  line-height: var(--rheo-panel-hat-height);
+  padding-inline: var(--rheo-panel-hat-width) var(--rheo-panel-pad);
+  font-family: var(--rheo-panel-title-font);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--rheo-panel-title-fg);
+  background: var(--rheo-panel-page-bg);
+  border-bottom: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.rheo-panel-strip[data-state="read"]::after {
+  color: var(--rheo-panel-page-bg);
+  background: var(--rheo-panel-accent);
+}
+
+.rheo-panel-strip.rheo-panel-before::after {
+  top: 0;
+}
+
+.rheo-panel-strip.rheo-panel-after::after {
+  bottom: 0;
+}
+
+.rheo-stack-scroll > .rheo-panel-strip:hover {
+  z-index: 3;
+}
+
+.rheo-panel-strip:hover::after {
+  display: block;
+}
+
 /* THE HAT IS ALSO THE PAGE-PROGRESS TRACK, and only on a contents box — how
    far through the document the reader is, as against a row's fill, which is
    how far through one section. `--rheo-contents-page-progress` is set by the
@@ -598,8 +761,139 @@
 }
 
 .rheo-contents-item {
+  position: relative;
   margin: 0;
   padding: 0;
+}
+
+/* ---- Folding rows ---------------------------------------------------------
+   An item with children is `.rheo-contents-open` or `.rheo-contents-closed`.
+   `lib.typ` writes the base state for `fold:` into the HTML, so the page is
+   right before any script runs, and `contents.js` opens the active row's
+   ancestors and follows the reader's own toggles.
+
+   The children sit in `.rheo-contents-kids`, whose HEIGHT animates:
+   `interpolate-size: allow-keywords` lets `height` transition to and from
+   `auto`. Where that is not supported, the `@supports not` block below does it
+   with `grid-template-rows: 0fr` -> `1fr` instead, which needs the wrapper to
+   be the grid and the list inside it to be allowed to shrink. Both were
+   measured in `docs/spikes/contents-stack/`. Padding stays on the list inside
+   the wrapper, never on the wrapper, or every closed list leaks it.
+
+   A closed list is also `visibility: hidden`, so its links leave the tab
+   order; on closing that waits for the height to finish, on opening it does
+   not. Transitions are only on once the script marks the stack ready, after
+   its first frame, so nothing animates in on load. */
+.rheo-stack-scroll {
+  interpolate-size: allow-keywords;
+}
+
+.rheo-contents-kids {
+  overflow: hidden;
+}
+
+.rheo-contents-open > .rheo-contents-kids {
+  height: auto;
+  visibility: visible;
+}
+
+.rheo-contents-closed > .rheo-contents-kids {
+  height: 0;
+  visibility: hidden;
+}
+
+.rheo-stack-ready .rheo-contents-kids {
+  transition:
+    height var(--rheo-contents-fold-time) ease,
+    visibility 0s var(--rheo-contents-fold-time);
+}
+
+.rheo-stack-ready .rheo-contents-open > .rheo-contents-kids {
+  transition:
+    height var(--rheo-contents-fold-time) ease,
+    visibility 0s;
+}
+
+@supports not (interpolate-size: allow-keywords) {
+  .rheo-contents-kids {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+
+  .rheo-contents-open > .rheo-contents-kids,
+  .rheo-contents-closed > .rheo-contents-kids {
+    height: auto;
+  }
+
+  .rheo-contents-closed > .rheo-contents-kids {
+    grid-template-rows: 0fr;
+  }
+
+  .rheo-contents-kids > .rheo-contents-children {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .rheo-stack-ready .rheo-contents-kids {
+    transition:
+      grid-template-rows var(--rheo-contents-fold-time) ease,
+      visibility 0s var(--rheo-contents-fold-time);
+  }
+
+  .rheo-stack-ready .rheo-contents-open > .rheo-contents-kids {
+    transition:
+      grid-template-rows var(--rheo-contents-fold-time) ease,
+      visibility 0s;
+  }
+}
+
+/* THE MANUAL DISCLOSURE, at the end of the row. The row keeps room for it. */
+.rheo-contents-open > .rheo-contents-link,
+.rheo-contents-closed > .rheo-contents-link {
+  padding-inline-end: 1.6em;
+}
+
+.rheo-contents-toggle {
+  appearance: none;
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: calc(1.5em + 0.2rem);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: 1;
+  color: var(--rheo-contents-num-fg);
+  cursor: pointer;
+}
+
+.rheo-contents-toggle::before {
+  content: "\25B8";
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+
+.rheo-contents-toggle:dir(rtl)::before {
+  content: "\25C2";
+}
+
+.rheo-contents-open > .rheo-contents-toggle::before {
+  transform: rotate(90deg);
+}
+
+.rheo-contents-open > .rheo-contents-toggle:dir(rtl)::before {
+  transform: rotate(-90deg);
+}
+
+.rheo-contents-toggle:hover,
+.rheo-contents-toggle:focus-visible {
+  color: var(--rheo-contents-accent);
 }
 
 /* A grid and not a flex row, so every number sits in a column of one width and
@@ -767,5 +1061,11 @@
   .rheo-contents-link,
   .rheo-stack::after {
     transition: none;
+  }
+
+  /* Folding too: rows snap open and shut. */
+  .rheo-stack .rheo-contents-kids,
+  .rheo-contents-toggle::before {
+    transition: none !important;
   }
 }

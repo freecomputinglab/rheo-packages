@@ -165,6 +165,9 @@ stack's business; see *Where it sits*.
 | | |
 | --- | --- |
 | `cap-text` | the name on the hat, or `none` for no hat at all |
+| `label` | the hat's name as plain text, for its `data-label` (`auto` derives it from `cap-text`) |
+| `state` | `"read"`, `"current"`, `"unread"` or `none` (see *A book*) |
+| `open` | `auto` (default), `true` or `false`; a folded panel is its hat alone (see *A book*) |
 | `top` | draw the jump-to-top arrow (default `false`) |
 | `aria-label` | the body's accessible name when it has no hat (with a hat, the body is `aria-labelledby` it) |
 | `rookery` | adopt `@rookery/core`'s `--idea-*` palette |
@@ -216,7 +219,7 @@ did. Only the page's own hat is the page-progress track.
 
 **The markup inside the scroller is flat**: each panel is its hat and then its
 body, as siblings, both carrying `data-panel="<index>"`, with no element for
-the panel itself. That is deliberate. A stack is going to pin each hat to the
+the panel itself. That is deliberate. A stack pins each hat to the
 top or bottom edge of its scroller with `position: sticky`, so the hats of
 earlier panels pile at the top and later ones at the bottom, and a sticky
 element is clamped inside its parent: measured in
@@ -233,9 +236,97 @@ panel's hat. Every hat has an exact `border-box` height,
 and `--rheo-panel-hat-pad-bottom`), because placing hats means summing their
 heights.
 
+Every hat is `position: sticky` at both ends of the scroller, so the hats of
+earlier panels pile at its top and later ones at its bottom while the current
+panel's rows scroll between them; see *A book* below for that and for what
+`stack`'s `compress`, `follow` and `focal` do.
+
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
 flatness by parsing the scroller's direct children.
+
+## A book: states, folding and following
+
+A stack of panels is meant to read top to bottom as a book's contents, one
+panel per page: the current page's open and tracking the reader, earlier pages
+marked read, later ones faint, all folded to their hats. The three
+`book-*.typ` pages in `demo/rheo/content/` are the worked example.
+
+```typst
+#show: contents.with(
+  fold: 2,
+  compress: 1,
+  before: (panel(title: [Chapter one], href: <one>, state: "read", entries: (..)),),
+  after: (panel(title: [Chapter three], href: <three>, state: "unread", entries: (..)),),
+)
+```
+
+**States.** `panel(state: ..)` (and `frame`'s) is `"read"`, `"current"`,
+`"unread"` or `none`, written as `data-state` on the hat and the body. A read
+hat is filled with the accent and every row in its body is drawn passed. A
+current hat has an accent outline — in a stack of several only, since a stack
+of one has nothing to tell it from and keeps the plain hat it had in 0.1.1. An
+unread hat's title is faint. The page's own panel, drawn by `contents`, is
+`"current"` unless `state:` says otherwise. Only rows whose targets are on this
+page track scroll progress, so another page's panel stays as drawn.
+
+**Folding a panel.** `open: auto` (the default) is open when `state` is
+`"current"` or `none` and folded otherwise; `true` and `false` force it. A
+folded panel is its hat alone, and folded hats sit hat on hat with no gap.
+
+**Folding rows.** `panel(fold: n)` (and `contents`'s) closes every item at tree
+depth `n` or deeper, so `fold: 2` shows the top-level rows and their children,
+and nothing below. The open and closed classes (`.rheo-contents-open`,
+`.rheo-contents-closed`) are written into the HTML, so the page is right before
+any script runs. As the reader moves, the ACTIVE PATH — the strict ancestors of
+the row being read — opens; the active row's own children stay closed. A new
+path opens in the same frame and the old one closes 200ms later, re-checked
+then, so a reader sitting on a section boundary does not make rows flap.
+
+**The manual toggle.** Every item with children has a
+`<button class="rheo-contents-toggle" aria-expanded=..>` at the end of its row.
+An item the reader opens stays open as the path moves on, and one they close
+stays closed even on the path, until the page is left; nothing is stored.
+
+Height animates with `interpolate-size: allow-keywords`, and where that is not
+supported with `grid-template-rows: 0fr` → `1fr` on the `.rheo-contents-kids`
+wrapper around each child list. A closed list is also `visibility: hidden`, so
+its links leave the tab order. Transitions only start after the script's first
+frame, so nothing animates in on load, and under `prefers-reduced-motion` rows
+snap open and shut. `--rheo-contents-fold-time` (`0.25s`) is the duration.
+
+**Sticky hats.** Each hat's `top` is the summed height of the hats before it
+and its `bottom` of those after, written at build time as counts
+(`--rheo-panel-hats-before`, `--rheo-panel-strips-before` and the `-after`
+pair, inline on the hat) and multiplied out in CSS against the two exact
+heights, `--rheo-panel-hat-height` and `--rheo-panel-strip-height`. No script
+measures them, which is why a hat's height must be exact. Hats are painted with
+`--rheo-panel-page-bg`, since rows scroll beneath them.
+
+**Strips.** `stack(compress: n)` (and `contents`'s) turns a hat more than `n`
+panels from the current one into a strip, `--rheo-panel-strip-height` (`6px`)
+tall, its title hidden. Hovering shows the title from its `data-label`, hung
+from the strip's top for an earlier panel and its bottom for a later one, so it
+never clips at the scroller's edge. Without a current panel nothing is a strip.
+
+**Following.** The stack scrolls itself to hold the active row on a focal line,
+`stack(focal: 0.33)` of the way down the scroller, easing a fraction of the way
+each frame. Scrolling the stack by hand — wheel, touch, or pressing on it,
+which also catches its scrollbar — pauses that; the next scroll of the page
+resumes it. `follow: false` turns following off. Either way, when rows above
+the one being held open or close, the stack's scroll is corrected every frame
+so that row does not move: the active row, or while paused the topmost row in
+view. The spike measured a 143px jump without that correction.
+
+All of this runs in one `requestAnimationFrame` loop per stack, which polls the
+page's scroll position while it runs and stops when nothing is moving.
+
+On a phone, and in a `wrap:` container, the stack is in the flow with no
+height budget, so hats are not sticky and nothing follows; states, folding and
+strips still apply, so the stack sits above the article with only the current
+panel open. Under `breakpoint: none` the project's own stylesheet decides that:
+a stack it drops into the flow should also set its hats to `position:
+relative`.
 
 ## Colours
 
@@ -313,10 +404,12 @@ Below `breakpoint:` (default `64rem`) the stack stops being pinned and becomes
 an ordinary block above the article: `position: static`, full width, and as
 tall as what it holds.
 
-The hat goes with it — on a phone the panel sits directly under the page's own
-title, where a hat would repeat that title and its rule would read as a stray
-mark. The page-progress fill goes too, being drawn behind that title, and is
-no loss: a static block does not track scrolling.
+For a stack of one panel the hat goes with it — on a phone the panel sits
+directly under the page's own title, where a hat would repeat that title and
+its rule would read as a stray mark. The page-progress fill goes too, being
+drawn behind that title, and is no loss: a static block does not track
+scrolling. A stack of several keeps its hats, which are the other pages' names,
+but they stop being sticky.
 
 It used to be `display: none` there, which left a phone with no contents at
 all — only tolerable if something else on the page supplies them, and nothing
@@ -570,6 +663,12 @@ placement arguments, from `breakpoint` down, are `stack`'s, passed through.
 | `align-selector` | selector to line the panel up with before scrolling |
 | `wrap` | function given the finished stack, to place it in a container of the caller's own; the stack then sits in the flow (needs `reserve: none`) |
 | `before` / `after` | arrays of other panels to stack above and below this page's own (see *Stacks*) |
+| `state` | this page's panel's state (default `"current"`; see *A book*) |
+| `open` | this page's panel open, folded, or `auto` (default) |
+| `fold` | tree depth from which rows start closed, or `none` (default) |
+| `compress` | `stack`'s: panels either side of the current one that keep a full hat, or `none` (default) |
+| `follow` | `stack`'s: keep the active row on the focal line (default `true`) |
+| `focal` | `stack`'s: where that line is, as a fraction of the scroller's height (default `0.33`) |
 
 Row spacing between a number and its label is `--rheo-contents-num-gap`.
 
@@ -623,24 +722,29 @@ An entry is a dictionary `(title, target, depth, number, id)`; only `title`,
 | `number` | drawn in the number column, if present |
 | `id` | the id the row reports for itself (as `data-id`), set for a page's own entries |
 
-`panel(entries:, title:, href:, min-entries:, top:, aria-label:, rookery:,
-page:)` returns the panel for a stack, or `none` with fewer than `min-entries`
+`panel(entries:, title:, href:, state:, open:, fold:, min-entries:, top:,
+aria-label:, rookery:, page:)` returns the panel for a stack, or `none` with fewer than `min-entries`
 entries (default `1`; `0` draws a hat with no rows). With `href`, the hat's
 title is a link. `page: true` marks the page's own panel, whose hat is the
-page-progress track; `contents` sets it. Where the panel sits is the stack's
+page-progress track; `contents` sets it. `state`, `open` and `fold` are
+described under *A book*. With `href`, the title reads as the title, not as a
+browser-default link. Where the panel sits is the stack's
 business, so `panel` takes no placement arguments.
 
 The tree markup is the same for every kind of target:
 
 ```html
 <ol class="rheo-contents-list">
-  <li class="rheo-contents-item" data-level="1">
+  <li class="rheo-contents-item rheo-contents-open" data-level="1">
     <span class="rheo-contents-link">
       <a href="#one"><span class="rheo-contents-num">1</span><span class="rheo-contents-label">One</span></a>
     </span>
-    <ol class="rheo-contents-children">
-      <li class="rheo-contents-item" data-level="2">...</li>
-    </ol>
+    <button class="rheo-contents-toggle" type="button" aria-expanded="true" aria-label="Subsections of One"></button>
+    <div class="rheo-contents-kids">
+      <ol class="rheo-contents-children">
+        <li class="rheo-contents-item" data-level="2">...</li>
+      </ol>
+    </div>
   </li>
 </ol>
 ```
@@ -686,6 +790,10 @@ The later 0.2.0 changes are listed here, one row per change.
 | `--rheo-panel-top` is set on `.rheo-stack`, not on `body` | Read it from the stack; a project rule that read it on `body` or on a wrapper of its own no longer sees it |
 | `frame`'s placement arguments (`side`, `offset-selector`, `align-selector`, `reserve-selector`, `wrapped`) moved to `stack`, and `element` is gone | Wrap frames in a stack: `#stack(frame(..), frame(..), offset-selector: ..)`. A bare `#frame(..)` no longer draws anything |
 | `panel`'s `..frame-args` are gone | Pass placement to the `stack` the panel goes in |
+| An item with children carries `.rheo-contents-open` or `.rheo-contents-closed`, a `button.rheo-contents-toggle`, and its child list inside `div.rheo-contents-kids` | A selector that expected `.rheo-contents-children` straight after the row should allow the wrapper |
+| `contents`'s own panel has `state: "current"`, so its hat and body carry `data-state="current"` | Pass `state: none` for the 0.1.1 markup |
+| Hats inside the scroller are `position: sticky`, not `relative` | A project that drops the stack into the flow itself under `breakpoint: none`, other than with `wrap:`, should set `.rheo-panel-header { position: relative }` there |
+| The stack no longer smooth-scrolls the active row to its middle; it follows it to `focal:` and holds rows still as they fold | `follow: false` to turn following off |
 | `--rheo-contents-max-height` is gone | The stack's scroller is the height budget; tune it with `--rheo-stack-bottom` |
 
 ## Requirements

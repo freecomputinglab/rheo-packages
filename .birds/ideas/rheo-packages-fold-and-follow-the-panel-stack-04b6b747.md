@@ -8,7 +8,8 @@ labels:
 - feat-contents-panel-stack
 deps:
 - blocked-by:rheo-packages-place-panels-in-a-stack-7fc83d07
-closed: false
+closed: true
+closed-at: 2026-12-04T15:09:57+01:00
 ---
 Touches: contents-panel/0.2.0/src/lib.typ, contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/src/contents.js, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/content/book-1.typ, contents-panel/0.2.0/demo/rheo/content/book-2.typ, contents-panel/0.2.0/demo/rheo/content/book-3.typ, contents-panel/0.2.0/demo/rheo/check.sh, contents-panel/0.2.0/demo/rheo/stack-test.js
 

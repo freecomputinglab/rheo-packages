@@ -27,6 +27,48 @@
 // would land in the html as the word "none".
 #let _classes(..names) = names.pos().filter(n => n != none and n != "").join(" ")
 
+// ---- Text extraction -----------------------------------------------------
+
+// A markup space, as an element function. Typst gives a run of whitespace in
+// markup its own element rather than folding it into the neighbouring text,
+// and that element carries NO fields at all — no `text`, no `children`, no
+// `body` — so every branch below misses it.
+#let _SPACE = [ ].func()
+
+// Content -> plain string, for the slug. For the slug and a hat's `data-label`. Same shape as `@rheo/sitemap`'s
+// `core.typ` `plain`, restated rather than imported: this package deliberately
+// has no dependency on that one.
+//
+// THE SPACE CASE IS NOT AN EDGE CASE. Any heading mixing text with inline
+// markup is a sequence whose word gaps are `_SPACE` elements, and without the
+// branch below they vanish: `== Planning with \`beads\`` came out
+// "Planning withbeads", both as the row's label and — worse, because it is a
+// url — as the anchor `#planning-withbeads`. MEASURED on waterline's
+// ohrg.org: 5 rows across 3 posts, every one of them a heading carrying a
+// `raw` or an `emph`. A heading of plain text has no `_SPACE` children to
+// lose, which is why this survived the demo.
+//
+// `linebreak` collapses to a space for the same reason a browser does it: a
+// row is one line, and the two halves of a broken heading must not run
+// together into one word.
+#let plain(c) = {
+  if type(c) == str {
+    c
+  } else if type(c) != content {
+    ""
+  } else if c.func() == _SPACE or c.func() == linebreak {
+    " "
+  } else if c.has("text") {
+    c.text
+  } else if c.has("children") {
+    c.children.map(plain).fold("", (a, b) => a + b)
+  } else if c.has("body") {
+    plain(c.body)
+  } else {
+    ""
+  }
+}
+
 // WHAT `frame` RETURNS IS A PANEL, NOT A BOX. A panel is a dictionary holding
 // its two parts — the hat and the body — as functions of the panel's index in
 // a stack, and it is drawn only when it is handed to `stack` (in `lib.typ`),
@@ -44,10 +86,23 @@
 //     #stack(frame(cap-text: "about the author")[Some prose.])
 //
 // The keys are `rheo-panel` (a marker `stack` checks), `hat` (`none`, or
-// `(index, id) => content`), `body` (`(index, hat-id) => content`), `rookery`,
-// and `paged`, what the panel is on a target that is not html.
+// `(index, id, place: (:)) => content`), `body` (`(index, hat-id) =>
+// content`), `state`, `open`, `rookery`, and `paged`, what the panel is on a
+// target that is not html. `place` is what the stack decided about the hat:
+// `strip` (draw it as a strip), `side` (`"before"` or `"after"` the current
+// panel, or `none`) and `offsets`, the counts of full hats and strips before
+// and after it, which `contents.css` turns into its sticky `top` and `bottom`.
 //
 // `cap-text` — the name on the hat, or `none` for no hat at all.
+// `label` — the hat's name as plain text, for `data-label` (a strip shows it
+//   on hover). `auto` derives it from `cap-text`.
+// `state` — `"read"`, `"current"`, `"unread"` or `none`: where the panel sits
+//   in the reader's progress through a book. Set as `data-state` on the hat
+//   and the body, which is all it does here; `contents.css` styles it, and
+//   `stack` finds the current panel by it.
+// `open` — `true`, `false` or `auto`. A folded panel is its hat alone, its
+//   body collapsed out of the stack. `auto` is open when `state` is
+//   `"current"` or `none`, so a book's other pages fold to their titles.
 // `top` — draw the jump-to-top arrow at the right of the hat. A plain `<a
 //   href="#">`, so it works with no script; `contents.js` upgrades it to a
 //   smooth scroll.
@@ -65,8 +120,13 @@
 // WHERE THE PANEL SITS IS NOT HERE. `side`, `offset-selector`,
 // `align-selector`, the reserved column and `wrap` are all `stack`'s: two
 // panels in one placed box cannot sit in two places.
+#let _STATES = ("read", "current", "unread")
+
 #let frame(
   cap-text: none,
+  label: auto,
+  state: none,
+  open: auto,
   top: false,
   aria-label: none,
   rookery: false,
@@ -75,46 +135,87 @@
   hat-class: none,
   box-attrs: (:),
   body,
-) = (
-  rheo-panel: true,
-  rookery: rookery,
-  // PAGED AND EPUB TARGETS GET THE BODY ALONE. A hat and two rules are a
-  // pinned box's furniture, and there is nothing to pin on a page.
-  paged: body,
-  hat: if cap-text == none { none } else {
-    (index, id) => html.elem(
-      "div",
-      attrs: (
-        class: _classes("rheo-panel-header", hat-class, aside-class),
-        id: id,
-        "data-panel": str(index),
-      ),
-      {
-        html.elem("span", attrs: (class: "rheo-panel-title"), cap-text)
-        if top {
-          html.elem(
-            "a",
-            attrs: (
-              class: "rheo-panel-top",
-              href: "#",
-              title: "Top",
-              "aria-label": "Back to top",
-            ),
-            "\u{2191}",
+) = {
+  assert(
+    state == none or state in _STATES,
+    message: "@rheo/contents-panel: `state` must be \"read\", \"current\", \"unread\" or none — got "
+      + repr(state),
+  )
+  assert(
+    open == auto or type(open) == bool,
+    message: "@rheo/contents-panel: `open` must be auto, true or false — got " + repr(open),
+  )
+  let is-open = if open == auto { state == none or state == "current" } else { open }
+  let folded = if is-open { none } else { "rheo-panel-folded" }
+  let name = if label != auto { label } else if cap-text == none { none } else { plain(cap-text) }
+  (
+    rheo-panel: true,
+    rookery: rookery,
+    state: state,
+    open: is-open,
+    // PAGED AND EPUB TARGETS GET THE BODY ALONE. A hat and two rules are a
+    // pinned box's furniture, and there is nothing to pin on a page.
+    paged: body,
+    hat: if cap-text == none { none } else {
+      (index, id, place: (:)) => {
+        let strip = place.at("strip", default: false)
+        let side = place.at("side", default: none)
+        let attrs = (
+          class: _classes(
+            "rheo-panel-header",
+            hat-class,
+            aside-class,
+            folded,
+            if strip { "rheo-panel-strip" },
+            if side != none { "rheo-panel-" + side },
+          ),
+          id: id,
+          "data-panel": str(index),
+        )
+        if state != none { attrs.insert("data-state", state) }
+        if name != none { attrs.insert("data-label", name) }
+        // THE HAT'S STICKY OFFSETS, as counts. Each is a pure function of
+        // where the hat sits and how tall the hats around it are, so they are
+        // written here and combined with the two height properties in
+        // `contents.css`: no script measures anything.
+        let o = place.at("offsets", default: none)
+        if o != none {
+          attrs.insert(
+            "style",
+            "--rheo-panel-hats-before: " + str(o.hats-before)
+              + "; --rheo-panel-strips-before: " + str(o.strips-before)
+              + "; --rheo-panel-hats-after: " + str(o.hats-after)
+              + "; --rheo-panel-strips-after: " + str(o.strips-after),
           )
         }
-      },
-    )
-  },
-  body: (index, hat-id) => {
-    let attrs = (class: _classes("rheo-panel-body", box-class, aside-class), "data-panel": str(index))
-    if hat-id != none {
-      attrs.insert("role", "group")
-      attrs.insert("aria-labelledby", hat-id)
-    } else if aria-label != none {
-      attrs.insert("role", "group")
-      attrs.insert("aria-label", aria-label)
-    }
-    html.elem("div", attrs: attrs + box-attrs, body)
-  },
-)
+        html.elem("div", attrs: attrs, {
+          html.elem("span", attrs: (class: "rheo-panel-title"), cap-text)
+          if top {
+            html.elem(
+              "a",
+              attrs: (
+                class: "rheo-panel-top",
+                href: "#",
+                title: "Top",
+                "aria-label": "Back to top",
+              ),
+              "\u{2191}",
+            )
+          }
+        })
+      }
+    },
+    body: (index, hat-id) => {
+      let attrs = (class: _classes("rheo-panel-body", box-class, aside-class, folded), "data-panel": str(index))
+      if state != none { attrs.insert("data-state", state) }
+      if hat-id != none {
+        attrs.insert("role", "group")
+        attrs.insert("aria-labelledby", hat-id)
+      } else if aria-label != none {
+        attrs.insert("role", "group")
+        attrs.insert("aria-label", aria-label)
+      }
+      html.elem("div", attrs: attrs + box-attrs, body)
+    },
+  )
+}

@@ -22,20 +22,6 @@
   // each panel's rows are tracked inside its stack's setup.
   const STACK = ".rheo-stack";
 
-  // Scroll fires far more often than a frame renders, and the work below reads
-  // layout. Coalesce to one pass per frame.
-  function coalesce(fn) {
-    let queued = false;
-    return () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        fn();
-      });
-    };
-  }
-
   // TWO HALVES, AND EVERY STACK GETS THE FIRST. Where a stack sits — a pinned
   // box has to clear whatever covers the top of the viewport, and CSS cannot
   // measure that element — so `setTop` runs for any `.rheo-stack` carrying
@@ -210,8 +196,9 @@
       // modelled, against the stack's FIRST hat, so they stay right whatever
       // the hat is sized or styled as.
       const asideTop = aside.getBoundingClientRect().top;
-      const header = scroller.querySelector(".rheo-panel-header");
-      const title = scroller.querySelector(".rheo-panel-title");
+      // The first FULL hat: a strip has no title to line up.
+      const header = scroller.querySelector(".rheo-panel-header:not(.rheo-panel-strip)");
+      const title = header && header.querySelector(".rheo-panel-title");
       // How far the hat overhangs the top of the box.
       const overhang = header ? asideTop - header.getBoundingClientRect().top : 0;
       // Where the title's middle sits relative to that same edge.
@@ -292,14 +279,16 @@
     // index — the markup is flat, so there is no element per panel to search
     // inside, and the rows sit in the body. Only rows whose target is on THIS
     // page take part, so a panel of another page's sections, whose links all
-    // lead elsewhere, has nothing to track and is left as markup.
+    // lead elsewhere (`other.html#x`), has nothing to track and is left as
+    // markup. That is what keeps a read or unread panel static: only the
+    // current page's panel has targets here.
     const panels = [];
     for (const body of aside.querySelectorAll(".rheo-panel-body")) {
       const sections = [];
       // The row is the `.rheo-contents-link` span around the `<a>`: state and
       // progress live on it, and the `.rheo-contents-item` holds the nesting.
       // A link whose anchor is missing is dropped rather than left to throw on
-      // every scroll event.
+      // every frame.
       for (const anchor of body.querySelectorAll(".rheo-contents-link > a")) {
         const href = anchor.getAttribute("href") || "";
         const el = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
@@ -326,25 +315,6 @@
       });
     }
 
-    // ---- A STACK OF BARE FRAMES STOPS HERE ------------------------------
-    //
-    // Nothing to track, so what is left is placement: seating the stack beside
-    // its column, and `setTop` on scroll — a stack aligned to something in the
-    // flow has to rise with it, and a pinned one fades the page beneath it.
-    if (tracked.length === 0) {
-      const onScrollTop = coalesce(setTop);
-      window.addEventListener("scroll", onScrollTop, { passive: true });
-      window.addEventListener("resize", () => {
-        gapPx = null;
-        seat();
-        onScrollTop();
-      });
-      seat();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(seat);
-      setTop();
-      return;
-    }
-
     // A heading a consuming package hides with CSS (`display: none`) gets no
     // row: `getClientRects()` is empty for an element with no layout boxes,
     // which is true of a hidden ancestor too, so this needs no class list of
@@ -358,10 +328,124 @@
     }
     updateVisibility();
 
-    function update() {
+    // ---- Folding ----------------------------------------------------------
+    //
+    // Every item with children, in every panel. Its BASE state is whatever
+    // `lib.typ` wrote into the HTML for `fold:`; on top of that an item is
+    // open if it is on the ACTIVE PATH (a strict ancestor of the active row —
+    // the active row's own children stay closed), and a reader's toggle
+    // overrides both until the page is left. Nothing is stored: a static
+    // site resets with each page, which is the "until they leave" behaviour.
+    //
+    // A newly active path opens in the same frame; the old one closes
+    // `CLOSE_DELAY` later, re-checked when the timer fires, so a reader
+    // sitting on a section boundary does not make rows flap.
+    const CLOSE_DELAY = 200;
+    const folds = new Map();
+    for (const li of scroller.querySelectorAll(".rheo-contents-item")) {
+      if (!li.querySelector(":scope > .rheo-contents-kids")) continue;
+      folds.set(li, { base: li.classList.contains("rheo-contents-open"), manual: null, closeAt: 0 });
+    }
+    let path = new Set();
+    // When the last open/close class change happened: rows are animating
+    // until a transition's length after it, and compensation must run on
+    // every one of those frames.
+    let changedAt = -Infinity;
+    const foldTime = () => {
+      const t = getComputedStyle(scroller).getPropertyValue("--rheo-contents-fold-time").trim();
+      const v = parseFloat(t);
+      return Number.isFinite(v) ? (t.endsWith("ms") ? v : v * 1000) : 250;
+    };
+    let settleFor = foldTime() + 50;
+
+    const want = (li, f) => (f.manual !== null ? f.manual : f.base || path.has(li));
+    function setOpen(li, open, now) {
+      li.classList.toggle("rheo-contents-open", open);
+      li.classList.toggle("rheo-contents-closed", !open);
+      const button = li.querySelector(":scope > .rheo-contents-toggle");
+      if (button) button.setAttribute("aria-expanded", open ? "true" : "false");
+      changedAt = now;
+    }
+    function applyFold(now) {
+      for (const [li, f] of folds) {
+        const isOpen = li.classList.contains("rheo-contents-open");
+        if (want(li, f)) {
+          f.closeAt = 0;
+          if (!isOpen) setOpen(li, true, now);
+        } else if (isOpen && !f.closeAt) {
+          f.closeAt = now + CLOSE_DELAY;
+        }
+      }
+    }
+    // Returns whether a close is still pending, which keeps the loop alive.
+    function expire(now) {
+      let pending = false;
+      for (const [li, f] of folds) {
+        if (!f.closeAt) continue;
+        if (now >= f.closeAt) {
+          f.closeAt = 0;
+          if (!want(li, f)) setOpen(li, false, now);
+        } else {
+          pending = true;
+        }
+      }
+      return pending;
+    }
+
+    // ---- The row the stack holds still ------------------------------------
+    //
+    // `follow:` and `focal:` are the stack's (`lib.typ`); `follow: false`
+    // turns following off and keeps compensation.
+    const follow = aside.dataset.follow !== "false";
+    const focal = aside.dataset.focal !== undefined ? parseFloat(aside.dataset.focal) : 0.33;
+    const EASE = 0.14;
+
+    let activeRow = null;
+    // Scrolling the stack by hand pauses following; the next change in the
+    // page's own scroll position resumes it. `pointerdown` also catches a drag
+    // on the scrollbar, which fires no wheel.
+    let paused = false;
+    for (const type of ["wheel", "touchstart", "touchmove", "pointerdown"]) {
+      scroller.addEventListener(type, () => {
+        paused = true;
+      }, { passive: true });
+    }
+
+    const offOf = (row) => row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    // A row that is drawn: not in a folded panel and not in a closed list.
+    const shown = (row) =>
+      row.getClientRects().length > 0 && !row.closest(".rheo-contents-closed > .rheo-contents-kids");
+    // While paused, the stack holds still on what the reader is LOOKING at,
+    // which is the topmost row in view, not the active row they scrolled away
+    // from.
+    function topmostRow() {
+      const top = scroller.getBoundingClientRect().top;
+      for (const row of scroller.querySelectorAll(".rheo-contents-link")) {
+        if (shown(row) && row.getBoundingClientRect().top >= top) return row;
+      }
+      return null;
+    }
+    const anchorRow = () => (paused ? topmostRow() : activeRow);
+    // The anchor and where it was last frame, against the scroller's own
+    // position then.
+    let lastAnchor = null;
+    let lastOff = 0;
+    let lastSt = 0;
+    function measure(row) {
+      lastAnchor = row;
+      if (row) {
+        lastOff = offOf(row);
+        lastSt = scroller.scrollTop;
+      }
+    }
+
+    // ---- Rows and progress ------------------------------------------------
+
+    function update(now) {
       // The header moves as the page scrolls until it sticks, so the stack's
       // offset is re-published here rather than only at load.
       setTop();
+      if (tracked.length === 0) return;
 
       const scrollY = window.scrollY;
       const head = offsetBottom();
@@ -385,7 +469,10 @@
       const pageProgress = scrollable > 0 ? Math.min(Math.max(scrollY / scrollable, 0), 1) : 1;
       aside.style.setProperty("--rheo-contents-page-progress", pageProgress * 100 + "%");
 
-      let activeLink = null;
+      // Worked out first and written after, so the new active row can be
+      // measured before anything about it changes.
+      const marks = [];
+      let deepest = null;
       for (const sections of panels) {
         // A hidden row is not a section: it takes no part in the active-row or
         // progress tracking below, so a heading a consuming package hid does
@@ -407,26 +494,140 @@
           const span = Math.max(end - start, 1);
           const progress = Math.min(Math.max((pos - start) / span, 0), 1);
           const active = pos >= start && pos < end;
-
-          section.link.classList.toggle("passed", pos >= end);
-          section.link.classList.toggle("active", active);
-          section.link.style.setProperty("--rheo-contents-progress", progress * 100 + "%");
-          if (active) activeLink = section.link;
+          marks.push([section, pos >= end, active, progress]);
+          // Rows are in document order, so the last active one is the
+          // deepest: an enclosing row stays active while its children pass.
+          if (active) deepest = section;
         });
       }
 
-      // A stack taller than its budget scrolls inside itself, so keep the
-      // active row in view — without moving the page, which is what
-      // `scrollIntoView` would do.
-      if (activeLink && scroller.scrollHeight > scroller.clientHeight) {
-        const r = activeLink.getBoundingClientRect();
-        const s = scroller.getBoundingClientRect();
-        scroller.scrollTo({
-          top: scroller.scrollTop + (r.top - s.top) - scroller.clientHeight / 2 + r.height / 2,
-          behavior: "smooth",
-        });
+      const row = deepest ? deepest.link : null;
+      if (row !== activeRow) {
+        // MEASURED BEFORE ITS CLASS IS ADDED and its path opens, so this
+        // frame's compensation already covers the shift those cause. Without
+        // it the first frame of every switch jumps.
+        activeRow = row;
+        if (!paused) measure(row);
+        path = new Set();
+        for (let li = deepest && deepest.item.parentElement.closest(".rheo-contents-item"); li; li = li.parentElement.closest(".rheo-contents-item")) {
+          path.add(li);
+        }
+      }
+      for (const [section, passed, active, progress] of marks) {
+        section.link.classList.toggle("passed", passed);
+        section.link.classList.toggle("active", active);
+        section.link.style.setProperty("--rheo-contents-progress", progress * 100 + "%");
+      }
+      applyFold(now);
+    }
+
+    // ---- The frame loop ---------------------------------------------------
+    //
+    // ONE LOOP PER STACK, doing in order: the active row, expiring pending
+    // closes, compensation, following. It polls `scrollY` rather than
+    // trusting `scroll` events to say the page moved (headless Chromium under
+    // virtual time fires none, and polling costs nothing while running), and
+    // stops when nothing is moving; scroll, resize and a toggle restart it.
+    let running = false;
+    let ready = false;
+    let lastY = null;
+    let dirty = true;
+
+    function tick() {
+      const now = performance.now();
+      const y = window.scrollY;
+      const scrolled = y !== lastY;
+      if (scrolled) {
+        if (lastY !== null) paused = false;
+        lastY = y;
+      }
+      if (scrolled || dirty) update(now);
+      dirty = false;
+      const pending = expire(now);
+
+      // COMPENSATION, EVERY FRAME. When rows above the anchor open or close,
+      // the anchor moves; putting back exactly that movement — the change in
+      // its offset not explained by the scroller's own scrolling — holds it
+      // still through the whole animation. Measured in the spike: a 143px
+      // jump without this, 14px with it, and correcting only once the
+      // animation ends leaves the row drifting the whole time.
+      let moved = false;
+      const anchor = anchorRow();
+      if (anchor !== lastAnchor) {
+        measure(anchor);
+      } else if (anchor) {
+        const st = scroller.scrollTop;
+        const shift = offOf(anchor) - lastOff + (st - lastSt);
+        if (Math.abs(shift) > 0.01) {
+          scroller.scrollTop = st + shift;
+          moved = Math.abs(scroller.scrollTop - st) > 0.01;
+        }
+      }
+
+      // FOLLOWING: ease toward putting the active row on the focal line.
+      // Only where the scroller has a height budget to scroll within; in the
+      // flow (a phone, `wrap:`) there is none.
+      const canScroll =
+        scroller.scrollHeight > scroller.clientHeight + 1 && getComputedStyle(scroller).overflowY !== "visible";
+      if (follow && !paused && activeRow && canScroll) {
+        const err = offOf(activeRow) - scroller.clientHeight * focal;
+        const st = scroller.scrollTop;
+        // Eased by a fraction of the distance, snapping under half a pixel.
+        // A step under one pixel is taken as a whole one: a scroller that
+        // rounds `scrollTop` to whole pixels would otherwise swallow the last
+        // few steps and leave the row resting several pixels off its line.
+        let step = err * EASE;
+        if (Math.abs(err) <= 0.5) step = err;
+        else if (Math.abs(step) < 1) step = Math.sign(err) * Math.min(1, Math.abs(err));
+        if (Math.abs(step) > 0.01) scroller.scrollTop = st + step;
+        // A stack already at its end cannot scroll further, which is not
+        // movement: near the end of a page the row rests below the line.
+        if (Math.abs(scroller.scrollTop - st) > 0.01) moved = true;
+      }
+      if (anchor) measure(anchor);
+
+      if (!ready) {
+        // Transitions on only after the first frame, so the path opened on
+        // load, and the base state, do not animate in.
+        ready = true;
+        aside.classList.add("rheo-stack-ready");
+      }
+      // Still animating: a transition can start a frame or more after the
+      // class change that caused it, and its rows move until it ends, so ask
+      // the browser rather than trusting the clock alone.
+      const animating =
+        now < changedAt + settleFor ||
+        (typeof scroller.getAnimations === "function" &&
+          scroller.getAnimations({ subtree: true }).some((a) => a.playState === "running" || a.pending));
+      if (scrolled || pending || moved || animating) {
+        requestAnimationFrame(tick);
+      } else {
+        running = false;
       }
     }
+
+    function kick() {
+      if (running) return;
+      running = true;
+      requestAnimationFrame(tick);
+    }
+
+    // ---- Manual disclosure -----------------------------------------------
+    scroller.addEventListener("click", (e) => {
+      const button = e.target.closest(".rheo-contents-toggle");
+      if (!button || !scroller.contains(button)) return;
+      e.preventDefault();
+      const li = button.closest(".rheo-contents-item");
+      const f = folds.get(li);
+      if (!f) return;
+      // Hold what is in view right now, before the class changes.
+      measure(anchorRow());
+      const open = !li.classList.contains("rheo-contents-open");
+      f.manual = open;
+      f.closeAt = 0;
+      setOpen(li, open, performance.now());
+      kick();
+    });
 
     function scrollTo(el) {
       window.scrollTo({
@@ -446,21 +647,19 @@
       });
     }
 
-    const onScroll = coalesce(update);
-
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", kick, { passive: true });
     window.addEventListener("resize", () => {
       updateVisibility();
       gapPx = null;
+      settleFor = foldTime() + 50;
       seat();
-      setTop();
-      onScroll();
+      dirty = true;
+      kick();
     });
     seat();
     // Web fonts change the reserved element's width as they load.
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(seat);
-    setTop();
-    update();
+    kick();
   }
 
   const start = () => document.querySelectorAll(STACK).forEach(setup);
