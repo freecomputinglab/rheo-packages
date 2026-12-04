@@ -66,6 +66,7 @@
   bar: [contents],
   bar-icon: ">_",
   joined: true,
+  strips: "row",
 )
 
 Every chapter of this book is on this one page, and the stack beside it follows the reader from one chapter's panel to the next.

@@ -260,6 +260,20 @@ for it (`--rheo-stack-bar-height`). Under `side: left` its accent edge faces the
 prose, and inside a rookery window it is hidden with the hats.
 `demo/rheo/content/still.typ` is the worked example.
 
+### `strips:`, two looks for a compressed hat
+
+With `compress:` set, every hat further than that from the current panel
+shrinks to a strip. `strips: "bar"` (the default) draws it as a 6px grey bar
+whose title drops down on hover. `strips: "row"` (`contents` passes it
+through; the stack carries `data-strips="row"`) draws it as a slim row on the
+page background, about `1.35rem` tall, with the panel's title visible and
+clickable (its `href`) in the muted colour and a hairline between rows. On
+hover a row only fills with a light wash of the accent: nothing drops down and
+the height never changes. The height is `--rheo-panel-strip-height`, which a
+row stack sets itself, so sticky offsets keep summing correctly, and a row
+sits inside a joined stack with the same side rules and accent edge as a bar.
+`demo/rheo/content/still.typ` is the worked example.
+
 ### `joined: true`, one compact box
 
 By default every panel is a closed box of its own, with `--rheo-stack-gap`

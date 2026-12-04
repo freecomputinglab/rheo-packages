@@ -110,6 +110,13 @@
     // Two and back to the top.
     if (scroller.closest(".rheo-stack").dataset.live === "true") {
       const liveSnap = (y) => {
+        // The variable and the page colour RESOLVED, by measuring a probe
+        // laid out inside the stack.
+        const pr = document.createElement("div");
+        pr.style.cssText = "position:absolute;visibility:hidden;height:var(--rheo-panel-strip-height);background-color:var(--rheo-panel-page-bg)";
+        scroller.appendChild(pr);
+        const probe = { height: pr.getBoundingClientRect().height, bg: getComputedStyle(pr).backgroundColor };
+        pr.remove();
         const bodies = [...scroller.querySelectorAll(":scope > .rheo-panel-body")];
         const labelOf = (el) => {
           const h = scroller.querySelector(`:scope > .rheo-panel-header[data-panel="${el.dataset.panel}"]`);
@@ -126,6 +133,20 @@
             href: r.querySelector("a").getAttribute("href"),
           })),
           strips: hats.map((h) => h.classList.contains("rheo-panel-strip")),
+          // Row strips: each strip's own height, title visibility and link.
+          pageBg: probe.bg,
+          stripRows: hats.filter((h) => h.classList.contains("rheo-panel-strip")).map((h) => {
+            const t = h.querySelector(":scope > .rheo-panel-title");
+            const a = t && t.querySelector("a[href]");
+            return {
+              label: h.dataset.label,
+              bg: getComputedStyle(h).backgroundColor,
+              height: h.getBoundingClientRect().height,
+              cssHeight: probe.height,
+              titleHeight: t ? t.offsetHeight : 0,
+              href: a ? a.getAttribute("href") : null,
+            };
+          }),
           bgs: hats.map((h) => getComputedStyle(h).backgroundColor),
           scrollTop: scroller.scrollTop,
           overflowY: getComputedStyle(scroller).overflowY,

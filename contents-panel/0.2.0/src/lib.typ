@@ -548,6 +548,12 @@
 //   between them. `true` draws the whole stack as ONE compact box: the bar (if
 //   any) is its header and every panel follows with no gap, separated by
 //   hairlines inside a single outer border. Emits `data-joined="true"`.
+// `strips` — how a compressed hat looks: `"bar"` (default) is the grey bar
+//   described under `compress`; `"row"` draws it as a SLIM ROW on the page
+//   background, a little taller than the bar, with the panel's title visible
+//   and clickable (its `href`). On hover a row only fills with a light wash:
+//   no label drops down and the height never changes. Emits
+//   `data-strips="row"`.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
 // `live` — for a whole book printed on ONE page (default `false`). The
@@ -588,7 +594,12 @@
   bar: none,
   bar-icon: none,
   joined: false,
+  strips: "bar",
 ) = {
+  assert(
+    strips in ("bar", "row"),
+    message: "@rheo/contents-panel: `strips` must be \"bar\" or \"row\" — got " + repr(strips),
+  )
   assert(
     panels.named().len() == 0,
     message: "@rheo/contents-panel: `stack` takes no named argument "
@@ -728,6 +739,7 @@
   if not scroll { attrs.insert("data-scroll", "false") }
   if bar != none { attrs.insert("data-bar", "true") }
   if joined { attrs.insert("data-joined", "true") }
+  if strips == "row" { attrs.insert("data-strips", "row") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   if live {
     attrs.insert("data-live", "true")
@@ -916,7 +928,7 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` — the
+// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` / `strips` — the
 //   stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
@@ -937,6 +949,7 @@
   bar: none,
   bar-icon: none,
   joined: false,
+  strips: "bar",
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -1072,6 +1085,7 @@
     bar: bar,
     bar-icon: bar-icon,
     joined: joined,
+    strips: strips,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,

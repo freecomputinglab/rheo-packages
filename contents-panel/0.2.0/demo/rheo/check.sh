@@ -454,6 +454,16 @@ if st is not None:
         if h is not None and "data-scroll" in h:
             fail(f"{page}: a stack that scrolls carries data-scroll")
 
+# 6l3. `strips: "row"` on still.html: the stack carries data-strips="row" and no
+#      other page does.
+if st is not None:
+    if not re.search(r'<aside class="rheo-stack[^"]*"[^>]*\bdata-strips="row"', st):
+        fail("still.html: the stack carries no data-strips=\"row\"")
+    for page in ("one-book.html", "book-2.html", "stack.html", "index.html", "frame-stack.html"):
+        h = read(page)
+        if h is not None and "data-strips" in h:
+            fail(f"{page}: a bar-strip stack carries data-strips")
+
 # 6l2. `joined: true` on still.html: the stack carries data-joined="true" and no
 #      other page does.
 if st is not None:
@@ -1027,8 +1037,17 @@ chk(S["barBottom"] is not None and S["firstStripTop"] is not None, "joined: no b
 if S["barBottom"] is not None and S["firstStripTop"] is not None:
     chk(abs(S["barBottom"] - S["firstStripTop"]) <= 1, f"joined: bar bottom {S['barBottom']} vs first strip top {S['firstStripTop']}")
 chk(len(S["gaps"]) >= 3 and all(abs(g) <= 1 for g in S["gaps"]), f"joined: gaps between panels {S['gaps']}")
+# Row strips: page-coloured, titled, linked, and exactly the variable's height.
+chk(len(S["stripRows"]) == 3, f"expected 3 strips, got {len(S['stripRows'])}")
+for sr in S["stripRows"]:
+    chk(sr["bg"] == S["pageBg"], f"row strip {sr['label']}: background {sr['bg']} is not the page's {S['pageBg']}")
+    chk(sr["titleHeight"] > 0, f"row strip {sr['label']}: title not visible")
+    # `End` is a bare panel with no `href`, so it has a title and no link.
+    if sr["label"] != "End":
+        chk(sr["href"] is not None, f"row strip {sr['label']}: title holds no <a href>")
+    chk(sr["cssHeight"] is not None and abs(sr["height"] - sr["cssHeight"]) <= 1, f"row strip {sr['label']}: height {sr['height']} vs variable {sr['cssHeight']}")
 if not bad:
-    print("  still.html: scroll: false stack, Two current and open, the rest grey strips, scroller never scrolled")
+    print("  still.html: scroll: false stack, Two current and open, the rest titled row strips, scroller never scrolled")
 sys.exit(1 if bad else 0)
 PY
   fi

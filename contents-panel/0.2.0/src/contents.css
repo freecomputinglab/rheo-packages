@@ -690,6 +690,50 @@
   display: block;
 }
 
+/* ---- Row strips (`stack(strips: "row")`) -----------------------------------
+   A slim row on the page background instead of the grey bar: the title span
+   stays (the top arrow does not), one line with an ellipsis, in the muted
+   unread colour, still a link. Hover only fills the row with a light accent
+   wash: no label, no change of height. The height is the variable, so sticky
+   offsets keep summing correctly. */
+.rheo-stack[data-strips="row"] {
+  --rheo-panel-strip-height: 1.35rem;
+}
+
+.rheo-stack[data-strips="row"] .rheo-stack-scroll > .rheo-panel-strip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--rheo-panel-pad) 0 calc(var(--rheo-panel-pad) + 0.55rem);
+  font-size: calc(var(--rheo-panel-font-size) * 0.92);
+  line-height: 1;
+  color: var(--rheo-panel-title-fg);
+  background-color: var(--rheo-panel-page-bg);
+  border-bottom: 1px solid var(--rheo-panel-rule);
+}
+
+.rheo-stack[data-strips="row"] .rheo-stack-scroll > .rheo-panel-strip:hover {
+  background-color: color-mix(in srgb, var(--rheo-panel-accent) 10%, var(--rheo-panel-page-bg));
+}
+
+.rheo-stack[data-strips="row"] .rheo-panel-strip > .rheo-panel-title {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  opacity: 1;
+  font-family: var(--rheo-panel-title-font);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rheo-stack[data-strips="row"] .rheo-panel-strip::after,
+.rheo-stack[data-strips="row"] .rheo-panel-strip:hover::after {
+  display: none;
+}
+
 /* THE HAT IS ALSO THE PAGE-PROGRESS TRACK, and only on a contents box — how
    far through the document the reader is, as against a row's fill, which is
    how far through one section. `--rheo-contents-page-progress` is set by the
@@ -1154,6 +1198,9 @@
   border-left: 1px solid var(--rheo-panel-rule);
   border-right: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
 }
+
+/* Row strips keep the side rules and accent edge above; the hairline below is
+   the same one. Nothing more is needed: the row's background is the page's. */
 
 /* No bar: the first element carries the box's top edge and corners. */
 .rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > :first-child {
