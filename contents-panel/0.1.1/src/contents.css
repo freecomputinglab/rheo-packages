@@ -51,7 +51,7 @@
   /* ---- The frame -------------------------------------------------------- */
 
   /* Geometry */
-  --rheo-panel-width: 16rem;
+  --rheo-panel-width: 18rem;
   --rheo-panel-gap: 2.5rem;
   --rheo-panel-top: 2rem;
   /* Distance from the edge of the viewport the panel is anchored to. ONE OF
@@ -102,9 +102,10 @@
 
   /* ---- The list -------------------------------------------------------- */
 
-  /* The list scrolls inside the box past this. Bounded by the viewport, since
-     a fixed box taller than the screen would run off the bottom of it. */
-  --rheo-contents-max-height: calc(100vh - var(--rheo-panel-top) - 6rem);
+  /* The list scrolls inside the box past this, keeping the active row in view.
+     A share of the viewport rather than all of it: the box is a margin note
+     beside the text, not a second page, and 40vh is the reference's. */
+  --rheo-contents-max-height: 40vh;
   --rheo-contents-radius: 3px;
   /* Between a row's number and its label. */
   --rheo-contents-num-gap: 0.6em;
@@ -145,16 +146,41 @@
    box whose whole job is to report where the reader is in the page is arguably
    the better behaviour anyway.
 
-   Anchored to an edge of the VIEWPORT — the right by default. A page whose
-   content is centred in a narrower column therefore gets the box out in its
-   margin, and `lib.typ`'s `reserve:` padding guarantees that margin is wide
-   enough. */
+   Anchored to an edge of the VIEWPORT — the right by default — until the
+   script seats it beside the column (`.rheo-panel-seated` below). This is the
+   fallback: before the script runs, under `reserve: none`, and wherever the
+   column cannot be measured. `lib.typ`'s `reserve:` padding guarantees the
+   room either way. */
 .rheo-panel-aside {
   position: fixed;
   top: var(--rheo-panel-top);
   right: var(--rheo-panel-right);
   width: var(--rheo-panel-width);
   z-index: 20;
+}
+
+/* THE FADE UNDER A PINNED BOX. Once the box has pinned (`contents.js` adds
+   `rheo-panel-stuck`), the page's text would slide up under its bottom rule;
+   a short gradient to the page colour softens that cut, as in the reference.
+   Drawn on the aside below the box, never over it, and it takes no pointer.
+   Only on an aside that is itself `position: fixed`: the script adds
+   `rheo-panel-pinned` there and nowhere else, so a panel in the flow (a phone,
+   a window) or handed to a `wrap:` container has no fade at all. */
+.rheo-panel-pinned::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 3rem;
+  background: linear-gradient(var(--rheo-panel-page-bg), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.rheo-panel-stuck::after {
+  opacity: 1;
 }
 
 /* ---- `side: left` -------------------------------------------------------
@@ -187,6 +213,16 @@
   left: var(--rheo-panel-left);
 }
 
+/* SEATED BESIDE ITS COLUMN. `contents.js` measures the element `reserve:`
+   padded and publishes where the box goes as `--rheo-panel-x`, its `left` edge
+   either side, then marks the aside. After both anchors, at the same weight, so it beats them — and a project rule with a
+   selector of its own (`body .rheo-panel-aside`) still beats this, since the
+   script stands down where the box's offset is not the one stated here. */
+.rheo-panel-seated {
+  left: var(--rheo-panel-x);
+  right: auto;
+}
+
 /* The frame's chrome, mirrored. Kept HERE, beside the anchor it belongs with,
    rather than beside each default it undoes further down: the whole of what
    `side: left` does should be readable in one place, and each of these is a
@@ -201,13 +237,12 @@
 }
 
 .rheo-panel-side-left .rheo-panel-header {
-  /* The hat is a flex row of [rule][title]…[arrow]; reversed it is
-     [arrow]…[title][rule], so the short rule still meets the frame's own rule
-     at the corner. `.rheo-panel-top`'s `margin-left: auto` needs no mirror: an
-     auto margin absorbs the free space, which in `row-reverse` collects on the
-     arrow's left, so the same declaration pushes it to the far end either
-     way. */
-  flex-direction: row-reverse;
+  /* The hat is a flex row of [rule][title]…[arrow]. Here the rule moves to the
+     END, so it still meets the frame's own rule at the corner, and the title
+     stays FIRST: [title]…[arrow][rule]. The title then starts at the box's left
+     edge, which is the rows' own, as it does on the right-hand panel.
+     `.rheo-panel-top`'s `margin-left: auto` pushes the arrow against the rule
+     either way. */
   margin-left: 0;
   margin-right: calc(-1 * (var(--rheo-panel-pad) + var(--rheo-panel-rule-width)));
 }
@@ -218,6 +253,10 @@
    an offset of zero is what leaves the gap at the other end. The gradient's
    own direction is NOT touched: it follows the text (see
    `--rheo-contents-fill-dir`), and moving the panel does not move the text. */
+.rheo-panel-side-left .rheo-panel-header::before {
+  order: 1;
+}
+
 .rheo-panel-side-left .rheo-contents-box .rheo-panel-header {
   background-position: 0 0;
 }
@@ -414,7 +453,11 @@
      idea is a special case whose rule cuts through the middle of its label,
      and the panel deliberately does not copy that one. */
   align-items: flex-end;
-  gap: 0.3em;
+  /* NO GAP between the hat's rule and the title, so the title's first letter
+     starts where the rule ends. That is the rows' own content edge — the hat is
+     pulled back by exactly the box's rule and padding — so the title lines up
+     with the numbers under it. A gap here pushed it off them by its width. */
+  gap: 0;
   /* One line, of a known height: the lift below is half of it, so the height
      must not depend on whatever the arrow's line box happens to be. */
   line-height: 1;
@@ -664,7 +707,8 @@
    information — the fill and the underline carry that — so drop the motion. */
 @media (prefers-reduced-motion: reduce) {
   .rheo-panel-top,
-  .rheo-contents-link {
+  .rheo-contents-link,
+  .rheo-panel-aside::after {
     transition: none;
   }
 }

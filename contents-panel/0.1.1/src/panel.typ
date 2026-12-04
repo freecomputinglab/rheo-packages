@@ -74,6 +74,10 @@
 //   -written `calc()` that had to restate the header's height, the content's
 //   leading and the hat's own overhang, and landed a pixel or two off the first
 //   card's tab — the thing it is meant to read as level with.
+// `reserve-selector` — CSS selector for the element whose padding holds the
+//   room the panel sits in (`contents` passes its `reserve:`). Given one, the
+//   script seats the panel against that element's content edge instead of the
+//   viewport's. Not set by a bare frame, which reserves nothing.
 // `aside-class` / `box-class` / `box-attrs` — what a caller hangs its own rules
 //   and data attributes on. `contents` adds `.rheo-contents-aside` and
 //   `.rheo-contents-box`, and every rule of its own that restyles a frame part
@@ -92,6 +96,7 @@
   rookery: false,
   offset-selector: none,
   align-selector: none,
+  reserve-selector: none,
   aside-class: none,
   box-class: none,
   box-attrs: (:),
@@ -112,6 +117,7 @@
   // first and everything else from it.
   if offset-selector != none { box.insert("data-offset-selector", offset-selector) }
   if align-selector != none { box.insert("data-align-selector", align-selector) }
+  if reserve-selector != none { box.insert("data-reserve-selector", reserve-selector) }
 
   let aside = (
     class: _classes(

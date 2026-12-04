@@ -450,6 +450,12 @@
 //   depths present: passing `(1, 2)` to that same weeknote yields the same
 //   result `auto` does rather than reinstating the bug.
 // `numbered` — draw `1`/`1.1` numbers beside each row.
+// `number-of` — entry -> the row's number, a string or content. `auto` draws
+//   the package's own counting, as `numbered:` says. A function is called on
+//   the same element `title-of` receives and its result fills the number
+//   column WHATEVER `numbered:` is, so a caller whose entries already carry
+//   their own numbers (a book's `2.1`) can put them where the rows line up
+//   rather than baking them into the label.
 // `top` — draw the jump-to-top arrow in the box header.
 // `breakpoint` — a CSS length, or `none`. BELOW this viewport width the panel
 //   drops out of its pinned column and into the flow above the content: a
@@ -478,6 +484,13 @@
 //   The box is `position: fixed` (see the long comment further down on why
 //   it cannot be a column in a flex row), so it takes no space in the flow
 //   and something has to make room for it.
+//
+//   THE PADDING IS THE BOX'S ROOM, AND THE BOX IS SEATED IN IT. It is the
+//   panel's width plus ONE `--rheo-panel-gap`, and `contents.js` places the box
+//   a gap beyond the element's content edge, so the box ends flush with the
+//   element's outer edge. An element that centres itself (`max-width` and
+//   `margin: auto`) therefore centres text and box as one group, which is the
+//   reference design's layout, without this package knowing the column's width.
 // `offset-selector` — optional CSS selector for the project's own sticky
 //   header. When given, the script measures that element, pins the box flush
 //   beneath it, and scrolls a clicked section to just below it. When `none`,
@@ -501,6 +514,7 @@
   depth-of: auto,
   levels: auto,
   numbered: true,
+  number-of: auto,
   top: true,
   breakpoint: "64rem",
   side: right,
@@ -641,6 +655,11 @@
       // absent.
       offset-selector: offset-selector,
       align-selector: align-selector,
+      // The element `reserve:` pads is the room the box sits in, so the script
+      // seats the box against it. Only where this package emits that padding:
+      // under `breakpoint: none` the project owns the reservation and so the
+      // box's place.
+      reserve-selector: if breakpoint != none { reserve },
       aside-class: "rheo-contents-aside",
       box-class: "rheo-contents-box",
       // Marks the aside for `contents.css`'s wrapped rule and lets `wrap`
@@ -662,7 +681,9 @@
               "data-level": str(h.depth),
             ),
             {
-              if numbered {
+              if number-of != auto {
+                html.elem("span", attrs: (class: "rheo-contents-num"), number-of(h))
+              } else if numbered {
                 html.elem("span", attrs: (class: "rheo-contents-num"), nums.at(i))
               }
               // `rich`, not `plain`: the row keeps the heading's own inline
@@ -736,8 +757,8 @@
       (
         "@media not all and (max-width: " + breakpoint + ") { " + reserve
           + " { " + (if side == left { "padding-left" } else { "padding-right" })
-          + ": calc(var(--rheo-panel-width, 16rem)"
-          + " + 2 * var(--rheo-panel-gap, 2.5rem)); } }"
+          + ": calc(var(--rheo-panel-width, 18rem)"
+          + " + var(--rheo-panel-gap, 2.5rem)); } }"
       )
     }
   }

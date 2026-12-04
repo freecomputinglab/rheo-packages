@@ -34,7 +34,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html nested.html plain.html side.html frame.html wrapped.html hidden.html; do
+for f in index.html sections.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -66,7 +66,7 @@ NUM = r'<span class="rheo-contents-num">([^<]*)</span>'
 ANCHOR = r'<div class="rheo-contents-anchor"[^>]*id="([^"]+)"'
 
 pages = {}
-for name in ("index.html", "sections.html", "nested.html", "plain.html", "side.html"):
+for name in ("index.html", "sections.html", "nested.html", "plain.html", "side.html", "numbers.html"):
     h = read(name)
     if h is None:
         continue
@@ -337,6 +337,14 @@ if "sections.html" in pages:
     if p["nums"] != ["1", "2", "3"]:
         fail(f"sections.html: flat entries should number 1,2,3 — got {p['nums']}")
 
+# 9b. `number-of:` ON numbers.html. The caller's function supplies each row's
+#     number even though the page passes `numbered: false`, which alone would
+#     leave the column empty; the package's own `1`/`1.1` must not appear.
+if "numbers.html" in pages:
+    p = pages["numbers.html"]
+    if p["nums"] != ["7", "7.1"]:
+        fail(f"numbers.html: rows should carry the caller's numbers 7, 7.1 — got {p['nums']}")
+
 # 10. NON-HTML TARGETS GET THE DOCUMENT UNTOUCHED. `contents` returns `doc`
 #     unwrapped when `target() != "html"`, so none of its markup may reach the
 #     EPUB: a fixed progress rail is meaningless in a reflowable book, and EPUB
@@ -397,11 +405,15 @@ window.addEventListener('load', () => {
 </script>"""
 open(p, "w").write(s.replace("</body>", js + "</body>"))
 PY
+  # `--allow-file-access-from-files`: the package's script is a `type="module"`,
+  # which Chromium refuses to load from `file://` as a cross-origin request —
+  # without it no script runs and every runtime assertion reads an unscripted page.
+  #
   # `file://` needs an ABSOLUTE path — a relative one is not an error, it
   # loads Chromium's own no-such-scheme page, whose title is the url itself,
   # so the base64 decode below fails on the literal string instead of a
   # helpful "no title" report.
-  dom=$(timeout 60 chromium --headless=new --disable-gpu --no-sandbox \
+  dom=$(timeout 60 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
     --window-size=1440,900 --virtual-time-budget=3000 \
     --dump-dom "file://$(realpath "$hidden_copy")" 2>/dev/null)
   rm -f "$hidden_copy"
@@ -417,10 +429,10 @@ if data['total'] != 3:
     print(f'FAIL: hidden.html: expected 3 rows in the DOM, got {data[\"total\"]}'); bad = True
 if data['hiddenCount'] != 1:
     print(f'FAIL: hidden.html: expected exactly one hidden row, got {data[\"hiddenCount\"]}'); bad = True
-if data['hiddenLabels'] != ['Hidden']:
+if data['hiddenLabels'] != ['Concealed']:
     print(f'FAIL: hidden.html: wrong row hidden at runtime: {data[\"hiddenLabels\"]}'); bad = True
 if not bad:
-    print('  hidden.html: 3 rows, 1 hidden at runtime (Hidden), 2 visible')
+    print('  hidden.html: 3 rows, 1 hidden at runtime (Concealed), 2 visible')
 sys.exit(1 if bad else 0)
 " "$title" || fail=1
   fi
@@ -435,6 +447,94 @@ if grep -q 'rheo-contents-label">Unlisted<' "$H/hidden.html"; then
   note "hidden.html: the outlined: false heading got a row"
 else
   echo "  hidden.html: outlined: false heading rendered, no row"
+fi
+
+# 13. GEOMETRY, on nested.html at 1440x900, and the title's alignment on
+#     side.html. Placement is the one thing the static checks cannot see: it is
+#     measured by the script from the live layout. The page's own script waits
+#     for `load` (contents.js is `defer`, so it has run by then) and for the
+#     fonts, and publishes the numbers in the title, as the check above does.
+if command -v chromium >/dev/null 2>&1; then
+  probe() { # page, script body that assigns `out`
+    local copy="$H/_geometry_check.html"
+    cp "$H/$1" "$copy"
+    python3 - "$copy" "$2" <<'PY'
+import sys
+p, body = sys.argv[1], sys.argv[2]
+s = open(p).read()
+js = ("<script>window.addEventListener('load', () => document.fonts.ready.then(() => {"
+      "const q = (s) => document.querySelector(s); let out = {};" + body +
+      "document.title = btoa(JSON.stringify(out)); }));</script>")
+open(p, "w").write(s.replace("</body>", js + "</body>"))
+PY
+    timeout 60 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+      --window-size=1440,900 --virtual-time-budget=3000 \
+      --dump-dom "file://$(realpath "$copy")" 2>/dev/null \
+      | grep -o '<title>[^<]*</title>' | sed 's#</\?title>##g'
+    rm -f "$copy"
+  }
+
+  # The reserved element is `body` (the default `reserve:`); its content box is
+  # the border box less border and padding on the side the panel is on.
+  title=$(probe nested.html '
+    const a = q(".rheo-panel-aside").getBoundingClientRect();
+    const b = q("body").getBoundingClientRect(), c = getComputedStyle(q("body"));
+    const cl = b.left + parseFloat(c.borderLeftWidth) + parseFloat(c.paddingLeft);
+    const cr = b.right - parseFloat(c.borderRightWidth) - parseFloat(c.paddingRight);
+    out = {
+      width: a.width,
+      gap: a.left - cr,
+      leftSpace: cl,
+      rightSpace: innerWidth - a.right,
+      maxHeight: parseFloat(getComputedStyle(q(".rheo-contents-list")).maxHeight) || 0,
+      titleLeft: q(".rheo-panel-title").getBoundingClientRect().left,
+      numLeft: q(".rheo-contents-link:not(.rheo-contents-sub) .rheo-contents-num").getBoundingClientRect().left,
+    };')
+  if [ -z "$title" ]; then
+    note "nested.html: headless Chromium produced no geometry"
+  else
+    python3 -c "
+import base64, json, sys
+d = json.loads(base64.b64decode(sys.argv[1]))
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print('FAIL: nested.html: ' + msg); bad = True
+chk(abs(d['width'] - 288) <= 1, f'aside should be 288px wide, got {d[\"width\"]}')
+chk(abs(d['gap'] - 40) <= 2, f'gap to the column should be 40px, got {d[\"gap\"]}')
+chk(abs(d['leftSpace'] - d['rightSpace']) <= 4,
+    f'column and box are not one centred group: {d[\"leftSpace\"]}px left, {d[\"rightSpace\"]}px right')
+chk(0 < d['maxHeight'] <= 360, f'list max-height should be at most 360px (40vh), got {d[\"maxHeight\"]}')
+chk(abs(d['titleLeft'] - d['numLeft']) <= 2,
+    f'title should start on the number column: title {d[\"titleLeft\"]}, number {d[\"numLeft\"]}')
+if not bad:
+    print('  nested.html: box 288px wide, 40px from the column, centred with it, list capped, title on the number column')
+sys.exit(1 if bad else 0)
+" "$title" || fail=1
+  fi
+
+  # `side: left` mirrors the frame; the title must still start on the rows'
+  # own left edge.
+  title=$(probe side.html '
+    out = {
+      titleLeft: q(".rheo-panel-title").getBoundingClientRect().left,
+      numLeft: q(".rheo-contents-link:not(.rheo-contents-sub) .rheo-contents-num").getBoundingClientRect().left,
+    };')
+  if [ -z "$title" ]; then
+    note "side.html: headless Chromium produced no geometry"
+  else
+    python3 -c "
+import base64, json, sys
+d = json.loads(base64.b64decode(sys.argv[1]))
+if abs(d['titleLeft'] - d['numLeft']) > 2:
+    print(f'FAIL: side.html: title should start on the number column: title {d[\"titleLeft\"]}, number {d[\"numLeft\"]}')
+    sys.exit(1)
+print('  side.html: title on the number column')
+" "$title" || fail=1
+  fi
+else
+  note "nested.html: chromium not on PATH — geometry not checked"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi

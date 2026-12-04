@@ -7,7 +7,8 @@ priority: 3
 labels:
 - feat-contents-panel-placement
 deps: []
-closed: false
+closed: true
+closed-at: 2026-12-04T12:21:21+01:00
 ---
 Touches: contents-panel/0.1.1/demo/rheo/rheo.toml, contents-panel/0.1.1/src/contents.css, contents-panel/0.1.1/src/contents.js, contents-panel/0.1.1/src/lib.typ, contents-panel/0.1.1/readme.md, contents-panel/0.1.1/demo/rheo/check.sh, contents-panel/0.1.1/demo/rheo/content/numbers.typ
 
