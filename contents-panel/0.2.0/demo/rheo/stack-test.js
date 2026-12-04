@@ -117,6 +117,14 @@
         scroller.appendChild(pr);
         const probe = { height: pr.getBoundingClientRect().height, bg: getComputedStyle(pr).backgroundColor };
         pr.remove();
+        // The hat's grey, resolved the same way: what a row strip should be.
+        // The grey is a 5% mix of currentColor, so the probe takes the
+        // strips' own text colour, or it resolves against the wrong ink.
+        const ph = document.createElement("div");
+        ph.style.cssText = "position:absolute;visibility:hidden;color:var(--rheo-panel-title-fg);background-color:var(--rheo-panel-hat-surface)";
+        scroller.appendChild(ph);
+        const hatBg = getComputedStyle(ph).backgroundColor;
+        ph.remove();
         const bodies = [...scroller.querySelectorAll(":scope > .rheo-panel-body")];
         const labelOf = (el) => {
           const h = scroller.querySelector(`:scope > .rheo-panel-header[data-panel="${el.dataset.panel}"]`);
@@ -135,6 +143,9 @@
           strips: hats.map((h) => h.classList.contains("rheo-panel-strip")),
           // Row strips: each strip's own height, title visibility and link.
           pageBg: probe.bg,
+          hatBg,
+          // The open bodies' own backgrounds: the active panel should be the page's.
+          openBgs: bodies.filter((b) => !b.classList.contains("rheo-panel-folded")).map((b) => getComputedStyle(b).backgroundColor),
           stripRows: hats.filter((h) => h.classList.contains("rheo-panel-strip")).map((h) => {
             const t = h.querySelector(":scope > .rheo-panel-title");
             const a = t && t.querySelector("a[href]");

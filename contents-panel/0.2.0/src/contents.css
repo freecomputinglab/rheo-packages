@@ -691,11 +691,13 @@
 }
 
 /* ---- Row strips (`stack(strips: "row")`) -----------------------------------
-   A slim row on the page background instead of the grey bar: the title span
-   stays (the top arrow does not), one line with an ellipsis, in the muted
-   unread colour, still a link. Hover only fills the row with a light accent
-   wash: no label, no change of height. The height is the variable, so sticky
-   offsets keep summing correctly. */
+   A slim row instead of the grey bar: the title span stays (the top arrow
+   does not), one line with an ellipsis, in the muted unread colour, still a
+   link. The row takes the hat's grey, so the inactive panels are grey and
+   the open panel's body is white (the page background), as the operator
+   chose on review. Hover only darkens the row with a light accent wash: no
+   label, no change of height. The height is the variable, so sticky offsets
+   keep summing correctly. */
 .rheo-stack[data-strips="row"] {
   --rheo-panel-strip-height: 1.35rem;
 }
@@ -708,12 +710,19 @@
   font-size: calc(var(--rheo-panel-font-size) * 0.92);
   line-height: 1;
   color: var(--rheo-panel-title-fg);
-  background-color: var(--rheo-panel-page-bg);
+  background-color: var(--rheo-panel-hat-surface);
   border-bottom: 1px solid var(--rheo-panel-rule);
 }
 
 .rheo-stack[data-strips="row"] .rheo-stack-scroll > .rheo-panel-strip:hover {
-  background-color: color-mix(in srgb, var(--rheo-panel-accent) 10%, var(--rheo-panel-page-bg));
+  background-color: color-mix(in srgb, var(--rheo-panel-accent) 12%, var(--rheo-panel-hat-surface));
+}
+
+/* The open body is the page's white, not the faint wash: in a row stack the
+   grey rows are the closed panels and the open one stands out. */
+.rheo-stack[data-strips="row"] .rheo-panel-body:not(.rheo-panel-folded) {
+  background-color: var(--rheo-panel-page-bg);
+  background-image: none;
 }
 
 .rheo-stack[data-strips="row"] .rheo-panel-strip > .rheo-panel-title {
@@ -1200,7 +1209,7 @@
 }
 
 /* Row strips keep the side rules and accent edge above; the hairline below is
-   the same one. Nothing more is needed: the row's background is the page's. */
+   the same one. Nothing more is needed: the row's background is the hat's grey. */
 
 /* No bar: the first element carries the box's top edge and corners. */
 .rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > :first-child {

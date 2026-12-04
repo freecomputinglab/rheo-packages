@@ -1037,10 +1037,13 @@ chk(S["barBottom"] is not None and S["firstStripTop"] is not None, "joined: no b
 if S["barBottom"] is not None and S["firstStripTop"] is not None:
     chk(abs(S["barBottom"] - S["firstStripTop"]) <= 1, f"joined: bar bottom {S['barBottom']} vs first strip top {S['firstStripTop']}")
 chk(len(S["gaps"]) >= 3 and all(abs(g) <= 1 for g in S["gaps"]), f"joined: gaps between panels {S['gaps']}")
-# Row strips: page-coloured, titled, linked, and exactly the variable's height.
+# Row strips: the hat's grey, titled, linked, and exactly the variable's height.
+# The open body is the page's white, so the active panel stands out from them.
+chk(S["hatBg"] != S["pageBg"], f"the hat's grey {S['hatBg']} is the page's {S['pageBg']}")
+chk(S["openBgs"] == [S["pageBg"]], f"open body should be the page background {S['pageBg']}, got {S['openBgs']}")
 chk(len(S["stripRows"]) == 3, f"expected 3 strips, got {len(S['stripRows'])}")
 for sr in S["stripRows"]:
-    chk(sr["bg"] == S["pageBg"], f"row strip {sr['label']}: background {sr['bg']} is not the page's {S['pageBg']}")
+    chk(sr["bg"] == S["hatBg"], f"row strip {sr['label']}: background {sr['bg']} is not the hat's grey {S['hatBg']}")
     chk(sr["titleHeight"] > 0, f"row strip {sr['label']}: title not visible")
     # `End` is a bare panel with no `href`, so it has a title and no link.
     if sr["label"] != "End":

@@ -7,7 +7,8 @@ priority: 3
 labels:
 - feat-contents-panel-stack
 deps: []
-closed: false
+closed: true
+closed-at: 2026-12-04T17:05:08+01:00
 ---
 Touches: contents-panel/0.2.0/src/contents.css, contents-panel/0.2.0/readme.md, contents-panel/0.2.0/demo/rheo/check.sh, contents-panel/0.2.0/demo/rheo/stack-test.js
 

@@ -266,10 +266,11 @@ With `compress:` set, every hat further than that from the current panel
 shrinks to a strip. `strips: "bar"` (the default) draws it as a 6px grey bar
 whose title drops down on hover. `strips: "row"` (`contents` passes it
 through; the stack carries `data-strips="row"`) draws it as a slim row on the
-page background, about `1.35rem` tall, with the panel's title visible and
-clickable (its `href`) in the muted colour and a hairline between rows. On
-hover a row only fills with a light wash of the accent: nothing drops down and
-the height never changes. The height is `--rheo-panel-strip-height`, which a
+hat grey, about `1.35rem` tall, with the panel's title visible and clickable
+(its `href`) in the muted colour and a hairline between rows. The open panel's
+body is the white page background, so the grey rows are the closed panels and
+the open one stands out. On hover a row only darkens with a light wash of the
+accent: nothing drops down and the height never changes. The height is `--rheo-panel-strip-height`, which a
 row stack sets itself, so sticky offsets keep summing correctly, and a row
 sits inside a joined stack with the same side rules and accent edge as a bar.
 `demo/rheo/content/still.typ` is the worked example.
