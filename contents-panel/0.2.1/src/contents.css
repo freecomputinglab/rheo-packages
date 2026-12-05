@@ -705,9 +705,13 @@
    the open panel's body is white (the page background), as the operator
    chose on review. Hover only darkens the row with a light accent wash: no
    label, no change of height. The height is the variable, so sticky offsets
-   keep summing correctly. */
+   keep summing correctly.
+
+   A ROW IS EXACTLY AS TALL AS A HAT, so a title keeps its height as its
+   panel opens and closes. Written from the panel's font size rather than
+   `--rheo-panel-hat-height`'s `1em`, because a row sets its own smaller type. */
 .rheo-stack[data-strips="row"] {
-  --rheo-panel-strip-height: 1.35rem;
+  --rheo-panel-strip-height: calc(var(--rheo-panel-font-size) + var(--rheo-panel-hat-pad-top) + var(--rheo-panel-hat-pad-bottom) + 2px);
 }
 
 .rheo-stack[data-strips="row"] .rheo-stack-scroll > .rheo-panel-strip {
