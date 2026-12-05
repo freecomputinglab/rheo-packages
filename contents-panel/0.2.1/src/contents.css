@@ -1318,7 +1318,18 @@
 }
 
 /* Row strips keep the side rules and accent edge above; the hairline below is
-   the same one. Nothing more is needed: the row's background is the hat's grey. */
+   the same one, and the row's background is the hat's grey.
+
+   A ROW'S TITLE SITS WHERE THE OPEN HAT'S DOES. A strip is also a
+   `.rheo-panel-header`, so the hat's extra top pad above (standing in for the
+   top rule a joined stack drops) reaches it too, and with no bottom pad of its
+   own the title sank to the foot of the row and jumped up as its panel opened.
+   The row is exactly as tall as the hat, so centring the title on the whole
+   row, 1px of top pad against the 1px rule below, puts it on the hat's line. */
+.rheo-stack[data-joined="true"][data-strips="row"] .rheo-stack-scroll > .rheo-panel-strip {
+  padding-top: 1px;
+  padding-bottom: 0;
+}
 
 /* No bar: the first element carries the box's top edge and corners. */
 .rheo-stack[data-joined="true"]:not([data-bar]) .rheo-stack-scroll > :first-child {
