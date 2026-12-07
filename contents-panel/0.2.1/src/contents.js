@@ -128,6 +128,23 @@
       return r.top + r.height / 2;
     };
 
+    // WHERE A JUMP LEAVES A HEADING, as a viewport offset: a row's smooth
+    // scroll puts it 20px under the header, and a plain fragment link puts it
+    // at the root's `scroll-padding-top`. A page with a fixed bar of its own
+    // sets that padding to clear the bar. MEASURED on bower's phone topbar:
+    // the padding is 56px, and the reading line, 50px under a header offset of
+    // zero, sat ABOVE a heading just jumped to, so the panel before it stayed
+    // current. The lower of the two is where a jump lands; the reading line
+    // sits 30px under it. Cached, and recomputed on resize, since a media
+    // query can change the padding.
+    let padPx = null;
+    const scrollPad = () => {
+      if (padPx !== null) return padPx;
+      const v = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+      return (padPx = Number.isFinite(v) ? v : 0);
+    };
+    const landing = () => Math.max(offsetBottom() + 20, scrollPad());
+
     // `--rheo-panel-top-gap` is a CSS length, and only CSS can resolve
     // `rem`/`em` reliably — so it is resolved by measuring a throwaway element
     // of that height, in the panel's own context, rather than by guessing at a
@@ -320,11 +337,13 @@
     // part starts at the element its hat's `href` points at when that is a
     // same-page `#id`, else at its first row's target, and runs to the next
     // panel's start. A panel with neither has no part and is never current.
-    // Nothing here runs for a stack that is not live.
+    // Nothing here switches a stack that is not live.
     const live = aside.dataset.live === "true";
     const compress = aside.dataset.compress !== undefined ? parseInt(aside.dataset.compress, 10) : null;
-    const stackPanels = [];
-    if (live) {
+    // Every panel, hat and body paired by index. A live stack switches them;
+    // any stack opens a folded one on a tap below the breakpoint.
+    const allPanels = [];
+    {
       const byIndex = new Map();
       for (const el of scroller.querySelectorAll(":scope > [data-panel]")) {
         const i = parseInt(el.dataset.panel, 10);
@@ -341,15 +360,17 @@
         const target = href.length > 1 && href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
         // `open: true` or `false` the caller forced, which a switch leaves be.
         const forced = (body || hat).dataset.open;
-        stackPanels.push({
+        allPanels.push({
           hat,
           body,
+          link,
           sections,
           startEl: target || (sections.length > 0 ? sections[0].el : null),
           forced: forced === "true" ? true : forced === "false" ? false : null,
         });
       }
     }
+    const stackPanels = live ? allPanels : [];
     // The page-progress track moves to the current hat only where the caller
     // asked for one (`panel(page: true)`); otherwise a live stack draws none.
     const pageHat = live && scroller.querySelector(".rheo-contents-hat") !== null;
@@ -579,9 +600,11 @@
       // stuck part-filled.
       // `top()` has already subtracted the header, so the reading position
       // must not subtract it again — adding it here once double-counted it and
-      // pushed the trigger line a header's height too far down the page.
+      // pushed the trigger line a header's height too far down the page. It
+      // sits 30px under where a jump lands a heading (`landing`), so a
+      // section just jumped to is the one being read.
       const atBottom = scrollY + window.innerHeight >= docHeight - 5;
-      const pos = atBottom ? docHeight - 1 : scrollY + 50;
+      const pos = atBottom ? docHeight - 1 : scrollY + landing() + 30 - head;
 
       // The page's own progress: how far the reader is through the whole
       // document, which no single section's fill reports. Set on the stack and
@@ -782,9 +805,42 @@
       kick();
     });
 
+    // ---- A tap on a folded hat, below the breakpoint ------------------------
+    //
+    // On a phone the stack is a short list of hats, and a tap on one that
+    // jumped straight to its page left the reader no way to see what was in
+    // it first. So below the breakpoint a tap on a FOLDED panel's hat opens
+    // its rows in place, as the current panel's are, and a tap on an open hat
+    // follows its link as before. Only for a panel with rows to show and not
+    // forced shut by `open: false`. Under a live stack the next switch folds
+    // it again with the rest.
+    //
+    // The click stops here: it went nowhere, so a page script listening on
+    // the stack for a chosen link (to fold a dropdown away, say) must not
+    // take it for one.
+    const narrow =
+      aside.dataset.breakpoint && typeof window.matchMedia === "function"
+        ? window.matchMedia(`(max-width: ${aside.dataset.breakpoint})`)
+        : null;
+    for (const p of allPanels) {
+      if (!p.link || !p.body || p.forced === false) continue;
+      if (!p.body.querySelector(".rheo-contents-link")) continue;
+      p.link.addEventListener("click", (e) => {
+        if (!narrow || !narrow.matches || !p.body.classList.contains("rheo-panel-folded")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        for (const el of [p.hat, p.body]) el.classList.remove("rheo-panel-folded");
+        // A strip has no room for the open hat's title row; an open panel is
+        // never one.
+        p.hat.classList.remove("rheo-panel-strip");
+        changedAt = performance.now();
+        kick();
+      });
+    }
+
     function scrollTo(el) {
       window.scrollTo({
-        top: el.getBoundingClientRect().top + window.scrollY - offsetBottom() - 20,
+        top: el.getBoundingClientRect().top + window.scrollY - landing(),
         behavior: "smooth",
       });
     }
@@ -858,6 +914,7 @@
     window.addEventListener("resize", () => {
       updateVisibility();
       gapPx = null;
+      padPx = null;
       settleFor = foldTime() + 50;
       seat();
       dirty = true;

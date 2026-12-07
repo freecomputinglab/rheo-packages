@@ -754,6 +754,9 @@
   // seats the stack against it. Only where this package emits that padding:
   // under `breakpoint: none` the project owns the reservation.
   if breakpoint != none and reserve != none { attrs.insert("data-reserve-selector", reserve) }
+  // Below the breakpoint a tap on a folded hat opens its rows rather than
+  // following the link, so the script needs the width too.
+  if breakpoint != none { attrs.insert("data-breakpoint", breakpoint) }
 
   // Numbers the stacks, so every hat id is unique on its page.
   let n = counter("rheo-contents-stack")
@@ -883,7 +886,10 @@
 // `top` — draw the jump-to-top arrow in the box header.
 // `breakpoint` — a CSS length, or `none`. BELOW this viewport width the panel
 //   drops out of its pinned column and into the flow above the content: a
-//   rail beside the text has nowhere to sit on a phone.
+//   rail beside the text has nowhere to sit on a phone. Below it too, a tap
+//   on a FOLDED panel's hat opens that panel's rows in place instead of
+//   following the hat's link; a tap on an open hat follows it. Emits
+//   `data-breakpoint`.
 //
 //   `none` emits no width-keyed CSS at all and hands the whole responsive
 //   decision to the project's own stylesheet — including `reserve:`, which is
