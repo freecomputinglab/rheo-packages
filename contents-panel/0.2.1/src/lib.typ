@@ -557,6 +557,20 @@
 //   and clickable (its `href`). On hover a row only fills with a light wash:
 //   no label drops down and the height never changes. Emits
 //   `data-strips="row"`.
+// `fit` — `false` (default) or `true`. True fits the stack to a SHORT WINDOW:
+//   when the window is not tall enough to show the whole stack, its inactive
+//   parts collapse to thin SLIVERS, one level at a time from the top down,
+//   until it fits. Fit level 1 turns every non-current panel's hat into a
+//   grey bar strip (even under `strips: "row"`); level 2 also slivers every
+//   inactive row at `data-level="1"`; level k+1 every inactive row at
+//   `data-level="k"`, down to the deepest. The pass stops at the first level
+//   that fits, so a tall enough window changes nothing. A reader's own unfold
+//   always wins: a row or hat opened with its fold arrow, and everything in
+//   it, is never slivered. When the deepest level still does not fit, the
+//   stack scrolls instead, capped to the window, even under `scroll: false`.
+//   A sliver is still its link, and shows its title on hover and focus.
+//   Nothing changes in the topbar (below `breakpoint`) or when the stack is
+//   folded to its bar. Emits `data-fit="true"`.
 // `focal` — where the active row is held, as a fraction of the scroller's
 //   height from its top (default `0.33`).
 // `live` — for a whole book printed on ONE page (default `false`). The
@@ -598,7 +612,9 @@
   bar-icon: none,
   joined: false,
   strips: "bar",
+  fit: false,
 ) = {
+  assert(type(fit) == bool, message: "@rheo/contents-panel: `fit` must be true or false — got " + repr(fit))
   assert(
     strips in ("bar", "row"),
     message: "@rheo/contents-panel: `strips` must be \"bar\" or \"row\" — got " + repr(strips),
@@ -743,6 +759,7 @@
   if bar != none { attrs.insert("data-bar", "true") }
   if joined { attrs.insert("data-joined", "true") }
   if strips == "row" { attrs.insert("data-strips", "row") }
+  if fit { attrs.insert("data-fit", "true") }
   if focal != 0.33 { attrs.insert("data-focal", str(focal)) }
   if live {
     attrs.insert("data-live", "true")
@@ -946,7 +963,7 @@
 // `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
 //   is `"current"` unless the caller says otherwise, since a page is what the
 //   reader is reading.
-// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` / `strips` — the
+// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` / `strips` / `fit` — the
 //   stack's, see `stack`.
 // `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
 //   and below this page's own, in order. `contents` draws its own panel and
@@ -968,6 +985,7 @@
   bar-icon: none,
   joined: false,
   strips: "bar",
+  fit: false,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
@@ -1104,6 +1122,7 @@
     bar-icon: bar-icon,
     joined: joined,
     strips: strips,
+    fit: fit,
     reserve: reserve,
     breakpoint: breakpoint,
     offset-selector: offset-selector,

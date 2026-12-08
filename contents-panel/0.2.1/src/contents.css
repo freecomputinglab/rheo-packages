@@ -92,6 +92,9 @@
   /* A STRIP'S EXACT HEIGHT: the hat of a panel more than `compress:` panels
      from the current one. Exact for the same reason the hat's is. */
   --rheo-panel-strip-height: 6px;
+  /* A SLIVER'S EXACT HEIGHT: an inactive row collapsed by `stack(fit: true)`
+     to fit a short window. */
+  --rheo-contents-sliver-height: 4px;
   /* The box's accent edge: its thickness, and the padding the hat and the
      body keep off both sides. */
   --rheo-panel-rule-width: 2px;
@@ -455,6 +458,16 @@
   bottom: auto;
 }
 
+/* THE FIT FALLBACK (`stack(fit: true)`): a stack that does not fit even with
+   every inactive row a sliver, because the reader unfolded something or the
+   book is simply long, scrolls within the budget `contents.js` measured.
+   After the `scroll: false` rule and as specific, so it wins over it. */
+.rheo-stack[data-fit-scroll="true"] .rheo-stack-scroll {
+  max-height: var(--rheo-fit-budget);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* The anchor `lib.typ` stamps before each tracked heading. It must occupy no
    space at all — it sits between the previous section's last paragraph and the
    next heading, where any height would read as a stray gap. `scroll-margin-top`
@@ -761,6 +774,31 @@
 .rheo-stack[data-strips="row"] .rheo-panel-strip::after,
 .rheo-stack[data-strips="row"] .rheo-panel-strip:hover::after {
   display: none;
+}
+
+/* FIT LEVEL 1 PUTS THE BAR BACK (`stack(fit: true)`). On a window too short
+   for the stack, a row stack's strips go back to the grey bar: the root's
+   strip height, no title, no arrow, and the title as a label on hover, as
+   under `strips: "bar"`. `inherit` takes the height from above the stack,
+   so a project's own `--rheo-panel-strip-height` still holds. */
+.rheo-stack[data-strips="row"][data-fit-level]:not([data-fit-level="0"]) {
+  --rheo-panel-strip-height: inherit;
+}
+
+.rheo-stack[data-strips="row"][data-fit-level]:not([data-fit-level="0"]) .rheo-stack-scroll > .rheo-panel-strip {
+  display: block;
+  padding: 0;
+  font-size: inherit;
+  background-color: color-mix(in srgb, var(--rheo-panel-title-fg) 35%, var(--rheo-panel-page-bg));
+  border-bottom: 1px solid var(--rheo-panel-page-bg);
+}
+
+.rheo-stack[data-strips="row"][data-fit-level]:not([data-fit-level="0"]) .rheo-panel-strip > * {
+  display: none;
+}
+
+.rheo-stack[data-strips="row"][data-fit-level]:not([data-fit-level="0"]) .rheo-panel-strip:hover::after {
+  display: block;
 }
 
 /* THE HAT IS ALSO THE PAGE-PROGRESS TRACK, and only on a contents box — how
@@ -1103,6 +1141,81 @@
       grid-template-rows var(--rheo-contents-fold-time) ease,
       visibility 0s;
   }
+}
+
+/* ---- Slivers (`stack(fit: true)`) -----------------------------------------
+   On a window too short for the stack, `contents.js` collapses inactive rows
+   to SLIVERS, a level at a time, until it fits. While it measures, the stack
+   carries `rheo-stack-measuring`: no transition runs, so every height it
+   reads is the final one rather than the first frame of an animation. */
+.rheo-stack-measuring,
+.rheo-stack-measuring * {
+  transition: none !important;
+}
+
+/* A sliver is the row's link, `--rheo-contents-sliver-height` tall and grey
+   as a strip is, with its number, label, arrow and children hidden. The
+   `<a>`'s stretched `::after` still covers it, so a click navigates. Scoped
+   under `.rheo-stack` and on the item's two classes to beat a child row's
+   thread tick, which is also the link's `::after`. */
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link {
+  display: block;
+  box-sizing: border-box;
+  position: relative;
+  height: var(--rheo-contents-sliver-height);
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--rheo-panel-title-fg) 35%, var(--rheo-panel-page-bg));
+  border-bottom: 1px solid var(--rheo-panel-page-bg);
+}
+
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link > a > *,
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-toggle,
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-kids {
+  display: none;
+}
+
+/* THE TITLE ON HOVER AND FOCUS, as a bar strip's: an overlay hung from the
+   sliver that never changes its height, so the rows below never move. It
+   takes no pointer, so a click on the sliver still lands on the link. */
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link::after {
+  content: attr(data-label);
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  inset-inline-start: 0;
+  width: auto;
+  box-sizing: border-box;
+  height: var(--rheo-panel-hat-height);
+  line-height: var(--rheo-panel-hat-height);
+  padding-inline: calc(var(--rheo-panel-pad) + 0.55rem) var(--rheo-panel-pad);
+  font-family: var(--rheo-panel-title-font);
+  font-size: var(--rheo-panel-font-size);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  pointer-events: none;
+  color: var(--rheo-panel-title-fg);
+  background: var(--rheo-panel-page-bg);
+  border-bottom: var(--rheo-panel-rule-width) solid var(--rheo-panel-accent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link:hover,
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link:focus-within {
+  z-index: 3;
+}
+
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link:hover::after,
+.rheo-stack .rheo-contents-item.rheo-contents-sliver > .rheo-contents-link:focus-within::after {
+  display: block;
+  z-index: 3;
 }
 
 /* THE MANUAL DISCLOSURE, at the end of the row. The row keeps room for it. */

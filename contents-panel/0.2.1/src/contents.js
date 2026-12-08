@@ -565,6 +565,107 @@
       return pending;
     }
 
+    // ---- Fitting a short window -------------------------------------------
+    //
+    // `stack(fit: true)` (`data-fit="true"`): when the window is too short
+    // for the whole stack, its INACTIVE parts collapse to slivers, a level at
+    // a time from the top down, and the pass stops at the first level that
+    // fits. Fit level 1 is the panel hats, which `contents.css` turns to bar
+    // strips off `data-fit-level`; level k+1 also slivers every inactive row
+    // at `data-level="k"`. An inactive row is off the active path, not the
+    // active row, and not in or under anything the reader unfolded by hand.
+    // When even the deepest level does not fit, the stack scrolls within the
+    // budget instead (`data-fit-scroll`), whatever `scroll:` said.
+    //
+    // Run when the frame loop settles and on resize, so it measures rows at
+    // rest. Nothing in the topbar or while the stack is folded to its bar.
+    const fitting = aside.dataset.fit === "true";
+    if (fitting) {
+      // A sliver shows its title on hover, from `data-label`.
+      for (const link of scroller.querySelectorAll(".rheo-contents-link")) {
+        const text = (sel) => {
+          const el = link.querySelector(sel);
+          return el ? el.textContent.trim() : "";
+        };
+        link.dataset.label = [text(".rheo-contents-num"), text(".rheo-contents-label")].filter((t) => t).join(" ");
+      }
+    }
+    const fitRows = [...(fitting ? scroller.querySelectorAll(".rheo-contents-item") : [])].map((li) => ({
+      li,
+      level: parseInt(li.dataset.level, 10) || 1,
+      link: li.querySelector(":scope > .rheo-contents-link"),
+      body: li.closest(".rheo-panel-body"),
+    }));
+    const deepestLevel = fitRows.reduce((m, r) => Math.max(m, r.level), 0);
+    const bodyPanel = new Map(allPanels.filter((p) => p.body).map((p) => [p.body, p]));
+    // `--rheo-stack-bottom` in pixels, by a hidden probe as tall as it.
+    function stackBottom() {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden;height:var(--rheo-stack-bottom);";
+      aside.appendChild(probe);
+      const px = probe.offsetHeight;
+      probe.remove();
+      return px;
+    }
+    // Whether the reader's own unfold covers this row: a row opened by its
+    // arrow, anything inside one, or anything in a chapter opened by its hat.
+    function unfolded(r) {
+      for (let li = r.li; li; li = li.parentElement.closest(".rheo-contents-item")) {
+        const f = folds.get(li);
+        if (f && f.manual === true) return true;
+      }
+      const p = r.body && bodyPanel.get(r.body);
+      return p !== undefined && p.manual === true;
+    }
+    const inactive = (r) =>
+      !path.has(r.li) && !(r.link && r.link.classList.contains("active")) && !unfolded(r);
+    // Writes fit level `n`.
+    function sliverAt(n) {
+      for (const r of fitRows) r.li.classList.toggle("rheo-contents-sliver", n > 0 && r.level < n && inactive(r));
+    }
+    // Everything a pass writes, to tell whether it ended where it started:
+    // each pass climbs from level 0, so the steps in between are no change.
+    // The budget only counts under the fallback, and in whole pixels.
+    const fitState = () =>
+      [
+        aside.dataset.fitLevel,
+        aside.dataset.fitScroll,
+        aside.dataset.fitScroll === "true" ? Math.round(parseFloat(aside.style.getPropertyValue("--rheo-fit-budget"))) : "",
+        fitRows.map((r) => (r.li.classList.contains("rheo-contents-sliver") ? "1" : "0")).join(""),
+      ].join("|");
+    // Returns whether the fit level, the scroll fallback or a sliver changed.
+    function fit() {
+      if (!fitting) return false;
+      const before = fitState();
+      const clear =
+        (narrow !== null && narrow.matches) || aside.classList.contains("rheo-stack-folded");
+      aside.classList.add("rheo-stack-measuring");
+      delete aside.dataset.fitScroll;
+      aside.style.removeProperty("--rheo-fit-budget");
+      if (clear) {
+        delete aside.dataset.fitLevel;
+        sliverAt(0);
+      } else {
+        const budget = window.innerHeight - scroller.getBoundingClientRect().top - stackBottom();
+        let n = 0;
+        for (;;) {
+          aside.dataset.fitLevel = String(n);
+          sliverAt(n);
+          if (scroller.scrollHeight <= budget || n >= 1 + deepestLevel) break;
+          n += 1;
+        }
+        if (scroller.scrollHeight > budget) {
+          aside.dataset.fitScroll = "true";
+          aside.style.setProperty("--rheo-fit-budget", `${budget}px`);
+        }
+      }
+      // Laid out at the final state before transitions come back, so none
+      // starts from a level that was only tried.
+      void scroller.offsetHeight;
+      aside.classList.remove("rheo-stack-measuring");
+      return fitState() !== before;
+    }
+
     // ---- The row the stack holds still ------------------------------------
     //
     // `follow:` and `focal:` are the stack's (`lib.typ`); `follow: false`
@@ -728,6 +829,9 @@
         section.link.classList.toggle("active", active);
         section.link.style.setProperty("--rheo-contents-progress", progress * 100 + "%");
       }
+      // A row that has just become active, or joined the path, is never left
+      // a sliver until the next fit: it comes back at once.
+      for (const r of fitRows) if (!inactive(r)) r.li.classList.remove("rheo-contents-sliver");
       applyFold(now);
     }
 
@@ -816,6 +920,9 @@
         (typeof scroller.getAnimations === "function" &&
           scroller.getAnimations({ subtree: true }).some((a) => a.playState === "running" || a.pending));
       if (scrolled || pending || moved || animating) {
+        requestAnimationFrame(tick);
+      } else if (fit()) {
+        // One more frame, so compensation and following see the new layout.
         requestAnimationFrame(tick);
       } else {
         running = false;
@@ -1004,6 +1111,7 @@
       padPx = null;
       settleFor = foldTime() + 50;
       seat();
+      fit();
       dirty = true;
       kick();
     }, { signal });

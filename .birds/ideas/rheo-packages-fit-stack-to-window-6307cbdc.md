@@ -7,7 +7,8 @@ priority: 3
 labels:
 - feat-fit-contents-panel
 deps: []
-closed: false
+closed: true
+closed-at: 2026-12-08T20:12:01+01:00
 ---
 Touches: contents-panel/0.2.1/src/lib.typ, contents-panel/0.2.1/src/contents.js, contents-panel/0.2.1/src/contents.css, contents-panel/0.2.1/readme.md, contents-panel/0.2.1/demo/rheo/content/fit.typ, contents-panel/0.2.1/demo/rheo/check.sh, contents-panel/0.2.1/demo/rheo/stack-test.js
 

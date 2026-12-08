@@ -1,5 +1,6 @@
 // A runtime self-test for the stack on `book-2.html` and, for a LIVE stack,
-// `one-book.html` (and, under `?test=fold`, the chapter fold arrows), injected by `check.sh` as the FIRST script in `<head>` of
+// `one-book.html` (and, under `?test=fold`, the chapter fold arrows; under
+// `?test=fit`, `fit.html`'s short-window fit), injected by `check.sh` as the FIRST script in `<head>` of
 // a copy of that page, so it runs before `contents.js`. It scrolls the page in
 // steps and writes what the stack did into `<pre id="REPORT">` as JSON, which
 // `check.sh` reads back through `chromium --dump-dom` and asserts on.
@@ -15,7 +16,11 @@
 // then polls `scrollY` itself, as it does in a real browser.
 (function () {
   const realFrame = window.requestAnimationFrame.bind(window);
+  // Every frame the page asks for is counted, so `?test=fit` can tell a loop
+  // that went idle from one that never stops.
+  let frames = 0;
   window.requestAnimationFrame = (cb) => {
+    frames += 1;
     realFrame(() => {});
     return setTimeout(() => cb(performance.now()), 16);
   };
@@ -164,6 +169,101 @@
       const pre = document.createElement("pre");
       pre.id = "REPORT";
       pre.textContent = JSON.stringify({ fold });
+      document.body.appendChild(pre);
+      return;
+    }
+
+    // FITTING A SHORT WINDOW, when the copy is opened with `?test=fit` on
+    // `fit.html` (`stack(fit: true)`): scrolled into chapter Two's `f2-5`,
+    // what the fit pass did at rest — its level, the height against the
+    // budget, which rows are slivers, and a sliver's hover title. Then the
+    // reader unfolds something by its arrow (a closed row left whole, else a
+    // folded chapter hat), and nothing inside it may be a sliver.
+    if (new URLSearchParams(location.search).get("test") === "fit") {
+      const aside = scroller.closest(".rheo-stack");
+      const budget = () => {
+        const probe = document.createElement("div");
+        probe.style.cssText = "position:absolute;visibility:hidden;height:var(--rheo-stack-bottom)";
+        aside.appendChild(probe);
+        const bottom = probe.offsetHeight;
+        probe.remove();
+        return innerHeight - scroller.getBoundingClientRect().top - bottom;
+      };
+      const slivered = (li) => li.classList.contains("rheo-contents-sliver");
+      // A row by its link's target: these rows carry no `data-id`.
+      const rowId = (li) => {
+        const a = li.querySelector(":scope > .rheo-contents-link > a");
+        return a ? a.getAttribute("href") : null;
+      };
+      const look = () => {
+        const row = activeRow(currentBody());
+        const li = row ? row.closest(".rheo-contents-item") : null;
+        const slivers = [...scroller.querySelectorAll(".rheo-contents-item.rheo-contents-sliver")];
+        // A sliver the reader can see, for its height and its hover title.
+        const shown = slivers.find((x) => x.getClientRects().length > 0);
+        const one = shown ? shown.querySelector(":scope > .rheo-contents-link") : null;
+        return {
+          fitLevel: aside.dataset.fitLevel !== undefined ? +aside.dataset.fitLevel : null,
+          fitScroll: aside.dataset.fitScroll === "true",
+          overflowY: getComputedStyle(scroller).overflowY,
+          scrollHeight: scroller.scrollHeight,
+          budget: +budget().toFixed(1),
+          active: li ? rowId(li) : null,
+          activeSliver: li ? slivered(li) : null,
+          pathSlivers: li ? ancestors(li).filter(slivered).map(rowId) : [],
+          slivers: slivers.map(rowId),
+          sliverLabel: one ? one.dataset.label : null,
+          sliverAfter: one ? getComputedStyle(one, "::after").content : null,
+          sliverHeight: one ? +one.getBoundingClientRect().height.toFixed(1) : null,
+        };
+      };
+      const fit = {};
+      const target = document.getElementById("f2-5");
+      await go(target.getBoundingClientRect().top + scrollY - 20);
+      await sleep(400);
+      fit.settled = look();
+      // AT REST THE LOOP STOPS: nothing scrolls or resizes for a second, so
+      // a fitted stack asks for no more than a few frames, not one per frame.
+      const framesBefore = frames;
+      await sleep(1000);
+      fit.idleFrames = frames - framesBefore;
+      // A closed row left whole, other than the active one (whose children
+      // are too deep to be slivers yet), else the last folded chapter hat.
+      const activeLi = () => {
+        const r = activeRow(currentBody());
+        return r ? r.closest(".rheo-contents-item") : null;
+      };
+      const row = [...scroller.querySelectorAll(".rheo-contents-item.rheo-contents-closed")].find(
+        (li) =>
+          li !== activeLi() &&
+          !slivered(li) &&
+          li.querySelector(":scope > .rheo-contents-toggle") &&
+          li.getClientRects().length > 0,
+      );
+      const hat = [...hats].reverse().find((h) => h.classList.contains("rheo-panel-folded") && h.querySelector(":scope > .rheo-panel-toggle"));
+      let inside = [];
+      if (row) {
+        fit.unfolded = { kind: "row", label: rowId(row) };
+        row.querySelector(":scope > .rheo-contents-toggle").click();
+        inside = () => [...row.querySelectorAll(".rheo-contents-item")];
+      } else if (hat) {
+        fit.unfolded = { kind: "hat", label: hat.dataset.label };
+        hat.querySelector(":scope > .rheo-panel-toggle").click();
+        const body = scroller.querySelector(`:scope > .rheo-panel-body[data-panel="${hat.dataset.panel}"]`);
+        inside = () => [...body.querySelectorAll(".rheo-contents-item")];
+      }
+      if (fit.unfolded) {
+        await sleep(800);
+        const pending = scroller.getAnimations({ subtree: true }).filter((a) => a.startTime === null);
+        for (const a of pending) a.startTime = document.timeline.currentTime;
+        await sleep(800);
+        fit.unfolded.rows = inside().length;
+        fit.unfolded.slivers = inside().filter(slivered).map(rowId);
+        fit.after = look();
+      }
+      const pre = document.createElement("pre");
+      pre.id = "REPORT";
+      pre.textContent = JSON.stringify({ fit });
       document.body.appendChild(pre);
       return;
     }

@@ -35,7 +35,7 @@ H=build/html
 fail=0
 note() { echo "FAIL: $*"; fail=1; }
 
-for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html one-book.html still.html; do
+for f in index.html sections.html entries.html entries-target.html nested.html plain.html side.html frame.html wrapped.html hidden.html numbers.html stack.html frame-stack.html book-1.html book-2.html book-3.html one-book.html still.html fit.html; do
   [ -f "$H/$f" ] || note "no page at $f"
 done
 
@@ -1185,6 +1185,95 @@ PY
   done
 else
   note "chromium not on PATH — chapter fold arrows not checked"
+fi
+
+# 18. FITTING A SHORT WINDOW, on fit.html (`fit: true`, `strips: "row"`,
+#     `scroll: false`), through `stack-test.js` under `?test=fit`, as in 14-17.
+#     Statically: fit.html opts in with `data-fit="true"` and still.html, which
+#     does not, carries no `data-fit` at all. At 1440x400, scrolled into chapter
+#     Two: the fit level is 2 or deeper, the stack fits its budget, neither the
+#     active row nor its path is a sliver while other rows are, a sliver is
+#     exactly `--rheo-contents-sliver-height` tall and its hover title is its
+#     `data-label`, and after the reader unfolds something by its arrow nothing
+#     inside it is a sliver, and once fitted the frame loop goes idle (at
+#     most 5 frames in a second at rest). At 1440x250 the stack cannot fit at any level, so
+#     it scrolls: `data-fit-scroll="true"` and the scroller's `overflow-y` auto,
+#     despite `scroll: false`.
+python3 - "$H" <<'PY' || fail=1
+import os, sys
+H = sys.argv[1]
+bad = False
+if 'data-fit="true"' not in open(os.path.join(H, "fit.html")).read():
+    print('FAIL: fit.html: no data-fit="true" on the stack')
+    bad = True
+if "data-fit=" in open(os.path.join(H, "still.html")).read():
+    print("FAIL: still.html: carries data-fit, but never asked for fit")
+    bad = True
+sys.exit(1 if bad else 0)
+PY
+if command -v chromium >/dev/null 2>&1; then
+  fit_copy="$H/_fit_check.html"
+  python3 - "$H/fit.html" "$fit_copy" "$(realpath stack-test.js)" <<'PY'
+import sys
+src, dst, js = sys.argv[1:]
+s = open(src).read()
+open(dst, "w").write(s.replace("<head>", f'<head><script src="file://{js}"></script>', 1))
+PY
+  for height in 400 250; do
+    report=$(timeout 120 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+      --window-size=1440,$height --virtual-time-budget=30000 \
+      --dump-dom "file://$(realpath "$fit_copy")?test=fit" 2>/dev/null \
+      | python3 -c "
+import html, re, sys
+m = re.search(r'<pre id=\"REPORT\">(.*?)</pre>', sys.stdin.read(), re.S)
+print(html.unescape(m.group(1)) if m else '')
+")
+    if [ -z "$report" ]; then
+      note "fit.html at 1440x$height: stack-test.js wrote no fit report"
+      continue
+    fi
+    python3 - "$height" "$report" <<'PY' || fail=1
+import json, sys
+height, raw = int(sys.argv[1]), sys.argv[2]
+r = json.loads(raw)
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print(f"FAIL: fit.html at 1440x{height}: " + msg)
+        bad = True
+if "error" in r:
+    chk(False, "stack-test.js threw: " + r["error"])
+    sys.exit(1)
+S = r["fit"]["settled"]
+if height == 250:
+    chk(S["fitScroll"], f"a stack that cannot fit should fall back to scrolling: {S}")
+    chk(S["overflowY"] == "auto", f"the fallback scroller's overflow-y is {S['overflowY']}, not auto")
+    if not bad:
+        print(f"  fit.html at 1440x250: no level fits ({S['scrollHeight']}px > {S['budget']}px), so the stack scrolls despite scroll: false")
+    sys.exit(1 if bad else 0)
+chk(S["fitLevel"] is not None and S["fitLevel"] >= 2, f"fit level {S['fitLevel']}, expected 2 or deeper")
+chk(not S["fitScroll"], f"the stack should fit without scrolling: {S}")
+chk(S["scrollHeight"] <= S["budget"], f"scrollHeight {S['scrollHeight']} over the budget {S['budget']}")
+chk(S["active"] is not None and not S["activeSliver"], f"the active row {S['active']} is a sliver, or there is none")
+chk(S["pathSlivers"] == [], f"rows on the active path are slivers: {S['pathSlivers']}")
+chk(len(S["slivers"]) > 0, "no row is a sliver")
+chk(S["sliverLabel"] and S["sliverAfter"] and S["sliverLabel"] in S["sliverAfter"], f"a sliver's hover title {S['sliverAfter']!r} is not its data-label {S['sliverLabel']!r}")
+chk(S["sliverHeight"] is not None and abs(S["sliverHeight"] - 4) <= 0.5, f"a sliver is {S['sliverHeight']}px tall, not 4px")
+chk(r["fit"]["idleFrames"] <= 5, f"the frame loop kept running at rest: {r['fit']['idleFrames']} frames in 1s")
+U = r["fit"].get("unfolded")
+chk(U is not None, "nothing left to unfold by its arrow")
+if U is not None:
+    chk(U["rows"] > 0, f"unfolded {U['kind']} {U['label']} holds no rows")
+    chk(U["slivers"] == [], f"rows inside the unfolded {U['kind']} {U['label']} are slivers: {U['slivers']}")
+if not bad:
+    print(f"  fit.html at 1440x400: fit level {S['fitLevel']}, {S['scrollHeight']}px in {S['budget']}px, {len(S['slivers'])} slivers off the active path, hover title shown, loop idle at rest ({r['fit']['idleFrames']} frames in 1s), {U['kind']} {U['label']} unfolded whole")
+sys.exit(1 if bad else 0)
+PY
+  done
+  rm -f "$fit_copy"
+else
+  note "chromium not on PATH — fit not checked"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi

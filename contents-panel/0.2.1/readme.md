@@ -279,6 +279,31 @@ attribute is watched, so it can change at any time. A fold the reader made is
 never undone by it; a stack the reader opened during an automatic fold stays
 open until the request is withdrawn, after which it follows the attribute again.
 
+#### Fitting a short window
+
+`fit: true` (default `false`; `contents` passes it through; the stack carries
+`data-fit="true"`) fits the stack to a window too short to show all of it. Its
+inactive parts collapse to thin grey slivers, one level at a time from the top
+down, and the stack stops at the first level that fits:
+
+1. every hat but the current panel's becomes a 6px bar strip, even under
+   `strips: "row"`;
+2. then every inactive row at `data-level="1"` becomes a sliver
+   (`--rheo-contents-sliver-height`, 4px);
+3. then every inactive row at `data-level="2"`, and so on down to the deepest.
+
+An inactive row is any row off the active path that is not the active row
+itself. A window tall enough for the whole stack changes nothing, and nothing
+is fitted below the breakpoint or while the stack is folded to its bar.
+
+The reader's own unfold always wins: a row or a chapter hat opened by its fold
+arrow, and everything inside it, is never slivered. When the stack still does
+not fit at the deepest level, because of such an unfold or because the book is
+simply long, it scrolls instead, capped to the window (`data-fit-scroll="true"`),
+even under `scroll: false`. A sliver is still its link, and shows its number and
+title on hover and keyboard focus as a label over the rows below, without
+moving them. `demo/rheo/content/fit.typ` is the worked example.
+
 ### `strips:`, two looks for a compressed hat
 
 With `compress:` set, every hat further than that from the current panel
@@ -916,6 +941,7 @@ Nothing in 0.2.0 markup or styling has to change.
 | A folded stack carries `rheo-stack-folded`, and `data-autofold="true"` on the stack asks it to fold | See *Folding the stack* |
 | Every chapter hat with section rows carries a fold arrow (`button.rheo-panel-toggle`, with `aria-expanded`) | Nothing; a site that styled the hat's last child should allow for it |
 | The stack survives `rheo watch`'s in-place morph, and the manifest asks for rheo 0.6.4 | Upgrade rheo to 0.6.4; see *Requirements* |
+| `stack(fit: true)` collapses inactive parts to slivers on a short window | Nothing; opt in with `fit: true` |
 
 ## Migrating from 0.1.1
 
