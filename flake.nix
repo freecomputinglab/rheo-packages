@@ -19,6 +19,9 @@
             pnpm
             typst
           ];
+          # package.json pins `packageManager: pnpm@10.21.0`; without this pnpm
+          # downloads that exact generic-linux binary, which NixOS cannot run.
+          npm_config_manage_package_manager_versions = "false";
         };
       });
 }

@@ -7,7 +7,8 @@ priority: 3
 labels:
 - fix-pnpm-devshell
 deps: []
-closed: false
+closed: true
+closed-at: 2026-12-08T20:15:35+01:00
 ---
 Touches: flake.nix, blogfeed/0.1.0/flake.nix, blogfeed/0.1.1/flake.nix, contents-panel/0.1.0/flake.nix, contents-panel/0.1.1/flake.nix, contents-panel/0.2.0/flake.nix, contents-panel/0.2.1/flake.nix, justify/0.1.0/flake.nix, justify/0.1.1/flake.nix, justify/0.1.2/flake.nix, sidebar/0.1.0/flake.nix, sidebar/0.1.1/flake.nix, sitemap/0.1.0/flake.nix, slides/0.1.0/flake.nix, slides/0.1.1/flake.nix, tooltip/0.1.0/flake.nix, CLAUDE.md
 
