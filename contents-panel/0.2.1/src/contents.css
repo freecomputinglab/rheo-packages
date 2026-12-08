@@ -750,6 +750,14 @@
   text-overflow: ellipsis;
 }
 
+/* A row strip keeps its fold arrow at its right, after the title's ellipsis,
+   inside the row's own height. */
+.rheo-stack[data-strips="row"] .rheo-panel-strip > .rheo-panel-toggle {
+  display: inline-flex;
+  height: 100%;
+  margin-inline-start: 0.25rem;
+}
+
 .rheo-stack[data-strips="row"] .rheo-panel-strip::after,
 .rheo-stack[data-strips="row"] .rheo-panel-strip:hover::after {
   display: none;
@@ -808,6 +816,67 @@
 
 .rheo-panel-top:hover {
   color: var(--rheo-panel-accent);
+}
+
+/* THE CHAPTER FOLD ARROW: `.rheo-contents-toggle`'s glyph, size and turn, on
+   the hat of every panel with rows. Rotated when the hat is open. The hat's
+   last child, so it sits at the right end, after the top arrow when there is
+   one: it takes the `margin-inline-start: auto` itself only when nothing
+   before it already has. As tall as a line, so the hat keeps its exact
+   height. Coloured as the hat's text, so it reads on a filled hat too. */
+.rheo-panel-toggle {
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5em;
+  height: 1em;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rheo-panel-top + .rheo-panel-toggle {
+  margin-inline-start: 0;
+}
+
+.rheo-panel-toggle::before {
+  content: "\25B8";
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+
+.rheo-panel-toggle:dir(rtl)::before {
+  content: "\25C2";
+}
+
+.rheo-panel-header:not(.rheo-panel-folded) > .rheo-panel-toggle::before {
+  transform: rotate(90deg);
+}
+
+.rheo-panel-header:not(.rheo-panel-folded) > .rheo-panel-toggle:dir(rtl)::before {
+  transform: rotate(-90deg);
+}
+
+.rheo-panel-toggle:hover,
+.rheo-panel-toggle:focus-visible {
+  color: var(--rheo-panel-accent);
+}
+
+/* On a filled hat the accent is the background, so hover dims instead. */
+.rheo-panel-header[data-state="read"] > .rheo-panel-toggle:hover,
+.rheo-stack-scroll > .rheo-panel-header[data-state="current"]:not(:first-child:nth-last-child(2)) > .rheo-panel-toggle:hover {
+  color: inherit;
+  opacity: 0.7;
 }
 
 /* THE STACK'S BAR (`stack(bar:)`): icon, label, and a link to the top. Outside
@@ -1266,6 +1335,7 @@
   /* Folding too: rows snap open and shut. */
   .rheo-stack .rheo-contents-kids,
   .rheo-contents-toggle::before,
+  .rheo-panel-toggle::before,
   .rheo-stack-bar-fold::before,
   .rheo-stack .rheo-stack-scroll {
     transition: none !important;

@@ -22,6 +22,20 @@
   // each panel's rows are tracked inside its stack's setup.
   const STACK = ".rheo-stack";
 
+  // ONE WIRING PER STACK, HOWEVER OFTEN `setup` RUNS. Under `rheo watch` a
+  // rebuild morphs the page in place and then calls every hook on
+  // `__rheoRehydrate`, which reruns `start`. The morph keeps the stack's
+  // element where it can, so the listeners bound to it survive, and it reverts
+  // every class and attribute this script wrote to the build output. So each
+  // stack's listeners, observer and frame loop hang off one AbortController,
+  // aborted before the stack is wired again; and what the reader chose, which
+  // the morph cannot keep, is kept here. A stack the morph replaced outright is
+  // released on the next `start`, so its window listeners die with it.
+  //
+  // `ready`: the stack has drawn a frame, so its transitions are on.
+  // `user`: the reader's own fold choice, null until they make one.
+  const wired = new Map();
+
   // TWO HALVES, AND EVERY STACK GETS THE FIRST. Where a stack sits — a pinned
   // box has to clear whatever covers the top of the viewport, and CSS cannot
   // measure that element — so `setTop` runs for any `.rheo-stack` carrying
@@ -32,6 +46,13 @@
   // `stack` stands where the 0.1.1 aside stood; the name `aside` is kept for
   // it below because it IS the `<aside>`.
   function setup(aside) {
+    const prior = wired.get(aside);
+    if (prior) prior.controller.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    const record = { controller, ready: prior ? prior.ready : false, user: prior ? prior.user : null };
+    wired.set(aside, record);
+
     const scroller = aside.querySelector(".rheo-stack-scroll");
     if (!scroller) return;
 
@@ -364,9 +385,17 @@
           hat,
           body,
           link,
+          toggle: hat && hat.querySelector(":scope > .rheo-panel-toggle"),
+          // Whether the build drew the hat as a strip, for a static stack to
+          // fold it back to after the reader opens and closes it.
+          strip: hat !== null && hat.classList.contains("rheo-panel-strip"),
           sections,
           startEl: target || (sections.length > 0 ? sections[0].el : null),
           forced: forced === "true" ? true : forced === "false" ? false : null,
+          // The reader's fold, from the hat's arrow: true, false, or null
+          // until they choose. It outranks `forced` and the current index, as
+          // a row's `manual` does, until the page is left.
+          manual: null,
         });
       }
     }
@@ -426,15 +455,17 @@
       const places = placesFor(stackPanels.map((p) => p.hat !== null), cur, compress);
       stackPanels.forEach((p, i) => {
         const state = i < cur ? "read" : i === cur ? "current" : "unread";
-        const open = p.forced !== null ? p.forced : i === cur;
+        const open = p.manual !== null ? p.manual : p.forced !== null ? p.forced : i === cur;
         for (const el of [p.hat, p.body]) {
           if (!el) continue;
           el.dataset.state = state;
           el.classList.toggle("rheo-panel-folded", !open);
         }
+        if (p.toggle) p.toggle.setAttribute("aria-expanded", open ? "true" : "false");
         if (!p.hat) return;
         const x = places[i];
-        p.hat.classList.toggle("rheo-panel-strip", x.strip);
+        // A panel the reader opened is never a strip: it has its rows to head.
+        p.hat.classList.toggle("rheo-panel-strip", x.strip && p.manual !== true);
         p.hat.classList.toggle("rheo-panel-before", x.side === "before");
         p.hat.classList.toggle("rheo-panel-after", x.side === "after");
         for (const [k, v] of Object.entries(x.offsets)) p.hat.style.setProperty("--rheo-panel-" + k, String(v));
@@ -447,10 +478,14 @@
 
     // The jump-to-top arrow works with no script; this only smooths it.
     for (const toTop of aside.querySelectorAll(".rheo-panel-top")) {
-      toTop.addEventListener("click", (e) => {
-        e.preventDefault();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
+      toTop.addEventListener(
+        "click",
+        (e) => {
+          e.preventDefault();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+        { signal },
+      );
     }
 
     // A heading a consuming package hides with CSS (`display: none`) gets no
@@ -549,7 +584,7 @@
     for (const type of still ? [] : ["wheel", "touchstart", "touchmove", "pointerdown"]) {
       scroller.addEventListener(type, () => {
         paused = true;
-      }, { passive: true });
+      }, { passive: true, signal });
     }
 
     const offOf = (row) => row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
@@ -704,11 +739,15 @@
     // virtual time fires none, and polling costs nothing while running), and
     // stops when nothing is moving; scroll, resize and a toggle restart it.
     let running = false;
-    let ready = false;
+    // A stack wired again after a morph has already drawn, so it takes its
+    // transitions back at once rather than waiting a frame.
+    let ready = record.ready;
+    if (ready) aside.classList.add("rheo-stack-ready");
     let lastY = null;
     let dirty = true;
 
     function tick() {
+      if (signal.aborted) return;
       const now = performance.now();
       const y = window.scrollY;
       const scrolled = y !== lastY;
@@ -766,6 +805,7 @@
         // Transitions on only after the first frame, so the path opened on
         // load, and the base state, do not animate in.
         ready = true;
+        record.ready = true;
         aside.classList.add("rheo-stack-ready");
       }
       // Still animating: a transition can start a frame or more after the
@@ -783,7 +823,7 @@
     }
 
     function kick() {
-      if (running) return;
+      if (running || signal.aborted) return;
       running = true;
       requestAnimationFrame(tick);
     }
@@ -803,7 +843,7 @@
       f.closeAt = 0;
       setOpen(li, open, performance.now());
       kick();
-    });
+    }, { signal });
 
     // ---- A tap on a folded hat, below the breakpoint ------------------------
     //
@@ -833,10 +873,41 @@
         // A strip has no room for the open hat's title row; an open panel is
         // never one.
         p.hat.classList.remove("rheo-panel-strip");
+        // The reader opened it, so a live stack's next switch leaves it open
+        // and the arrow agrees.
+        p.manual = true;
+        if (p.toggle) p.toggle.setAttribute("aria-expanded", "true");
         changedAt = performance.now();
         kick();
-      });
+      }, { signal });
     }
+
+    // ---- The hat's fold arrow ----------------------------------------------
+    //
+    // Every panel with rows has one, live stack or not, at any width. A click
+    // flips the panel and records the reader's choice in `p.manual`, which
+    // `switchTo` honours, so a chapter opened by hand stays open while the
+    // reader scrolls through another. Closing puts the hat back as a strip
+    // only where the stack would draw one: where the current switch places it
+    // on a live stack, where the build drew it on a static one.
+    allPanels.forEach((p, i) => {
+      if (!p.toggle) return;
+      p.toggle.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const open = p.hat.classList.contains("rheo-panel-folded");
+        p.manual = open;
+        for (const el of [p.hat, p.body]) if (el) el.classList.toggle("rheo-panel-folded", !open);
+        const strip =
+          live && currentPanel >= 0
+            ? placesFor(stackPanels.map((q) => q.hat !== null), currentPanel, compress)[i].strip
+            : p.strip;
+        p.hat.classList.toggle("rheo-panel-strip", !open && strip);
+        p.toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        changedAt = performance.now();
+        kick();
+      }, { signal });
+    });
 
     function scrollTo(el) {
       window.scrollTo({
@@ -853,7 +924,7 @@
         // presentation detail and should not cost the reader a shareable link
         // to the section they are on.
         history.replaceState(null, "", link.getAttribute("href"));
-      });
+      }, { signal });
     }
 
     // ---- Folding the stack to its bar --------------------------------------
@@ -871,7 +942,17 @@
     const foldButton = aside.querySelector(".rheo-stack-bar-fold");
     if (foldButton) {
       // `user` is null until the reader chooses; true means folded by them.
-      let user = null;
+      // Kept on the aside as `data-user-fold` and in `wired`, since a morph
+      // reverts the attribute to the build output, which has none.
+      const stored = aside.dataset.userFold;
+      let user = stored === "true" ? true : stored === "false" ? false : record.user;
+      const choose = (u) => {
+        user = u;
+        record.user = u;
+        if (u === null) delete aside.dataset.userFold;
+        else aside.dataset.userFold = String(u);
+      };
+      choose(user);
       let auto = aside.dataset.autofold === "true";
       const folded = () => (user !== null ? user : auto);
       // WHILE THE HEIGHT MOVES THE SCROLLER CLIPS. A `scroll: false` stack's
@@ -883,8 +964,8 @@
       const settle = (e) => {
         if (e.target === scroller && e.propertyName === "height") aside.classList.remove("rheo-stack-folding");
       };
-      scroller.addEventListener("transitionend", settle);
-      scroller.addEventListener("transitioncancel", settle);
+      scroller.addEventListener("transitionend", settle, { signal });
+      scroller.addEventListener("transitioncancel", settle, { signal });
       function applyFolded() {
         const f = folded();
         if (wasFolded !== null && f !== wasFolded && aside.classList.contains("rheo-stack-ready") && !reduceMotion()) {
@@ -898,19 +979,25 @@
         changedAt = performance.now();
         kick();
       }
-      foldButton.addEventListener("click", () => {
-        user = !folded();
+      foldButton.addEventListener(
+        "click",
+        () => {
+          choose(!folded());
+          applyFolded();
+        },
+        { signal },
+      );
+      const watch = new MutationObserver(() => {
+        auto = aside.dataset.autofold === "true";
+        if (!auto && user === false) choose(null);
         applyFolded();
       });
-      new MutationObserver(() => {
-        auto = aside.dataset.autofold === "true";
-        if (!auto && user === false) user = null;
-        applyFolded();
-      }).observe(aside, { attributes: true, attributeFilter: ["data-autofold"] });
+      watch.observe(aside, { attributes: true, attributeFilter: ["data-autofold"] });
+      signal.addEventListener("abort", () => watch.disconnect());
       applyFolded();
     }
 
-    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("scroll", kick, { passive: true, signal });
     window.addEventListener("resize", () => {
       updateVisibility();
       gapPx = null;
@@ -919,18 +1006,32 @@
       seat();
       dirty = true;
       kick();
-    });
+    }, { signal });
     seat();
     // Web fonts change the reserved element's width as they load.
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(seat);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => signal.aborted || seat());
     kick();
   }
 
-  const start = () => document.querySelectorAll(STACK).forEach(setup);
+  // Idempotent: any number of calls leaves one wiring per stack on the page.
+  const start = () => {
+    for (const [aside, { controller }] of wired) {
+      if (aside.isConnected) continue;
+      controller.abort();
+      wired.delete(aside);
+    }
+    document.querySelectorAll(STACK).forEach(setup);
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {
     start();
   }
+
+  // rheo's dev-server morph (`js_rehydrate` in `typst.toml`) reruns `start`
+  // after patching the page. The raw global and `??=`, not an import: source
+  // mode loads this file unbundled, and load order between rheo's live client
+  // and this script is not something either end can assume.
+  (globalThis.__rheoRehydrate ??= []).push(start);
 })();

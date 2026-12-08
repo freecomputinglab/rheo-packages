@@ -341,6 +341,14 @@ panel's rows track it; the others' are drawn passed (read) or plain (unread).
 `"current"` or `none` and folded otherwise; `true` and `false` force it. A
 folded panel is its hat alone, and folded hats sit hat on hat with no gap.
 
+**The chapter fold arrow.** Every panel with rows gets a
+`<button class="rheo-panel-toggle" aria-expanded=..>` at the right end of its
+hat, after the top arrow, and on its strip too under `strips: "row"` (a grey
+bar strip hides it with the title). It folds and unfolds the panel in place, at
+any width and in any stack. The reader's choice holds until they change it,
+even on a live stack, whose switches leave a panel the reader opened or closed
+as they left it; like a row's toggle, nothing is stored past the page.
+
 **Folding rows.** `panel(fold: n)` (and `contents`'s) closes every item at tree
 depth `n` or deeper, so `fold: 2` shows the top-level rows and their children,
 and nothing below. The open and closed classes (`.rheo-contents-open`,
@@ -846,7 +854,8 @@ aria-label:, rookery:, page:)` returns the panel for a stack, or `none` with few
 entries (default `1`; `0` draws a hat with no rows). With `href`, the hat's
 title is a link. `page: true` marks the page's own panel, whose hat is the
 page-progress track; `contents` sets it. `state`, `open` and `fold` are
-described under *A book*. With `href`, the title reads as the title, not as a
+described under *A book*. A panel built with `open: false` gets no fold
+arrow on its hat, and neither does one with no rows. With `href`, the title reads as the title, not as a
 browser-default link. Where the panel sits is the stack's
 business, so `panel` takes no placement arguments.
 
@@ -905,6 +914,8 @@ Nothing in 0.2.0 markup or styling has to change.
 | The bar carries a fold button (`button.rheo-stack-bar-fold`) last in it, and the stack's scroller has an id it controls | Nothing; a site that styled the bar's last child should allow for it |
 | A whole row, and a whole hat or row strip, is its link, not only its text | Nothing |
 | A folded stack carries `rheo-stack-folded`, and `data-autofold="true"` on the stack asks it to fold | See *Folding the stack* |
+| Every chapter hat with section rows carries a fold arrow (`button.rheo-panel-toggle`, with `aria-expanded`) | Nothing; a site that styled the hat's last child should allow for it |
+| The stack survives `rheo watch`'s in-place morph, and the manifest asks for rheo 0.6.4 | Upgrade rheo to 0.6.4; see *Requirements* |
 
 ## Migrating from 0.1.1
 
@@ -931,9 +942,16 @@ The later 0.2.0 changes are listed here, one row per change.
 ## Requirements
 
 - A built package: `dist/` must exist before a project sees an edit.
-- rheo 0.6.0 or later for the `<rheo-head>` hoist the breakpoint rules use.
-  Nothing else here is rheo-specific — the box renders under bare
-  `typst compile --format html` too.
+- rheo 0.6.4 or later. The manifest sets `min_version = "0.6.4"`, so an
+  older rheo fails the build rather than compiling without the morph support
+  below. The box itself also renders under bare `typst compile --format html`.
+
+The panel supports `rheo watch`'s morph protocol (`js_rehydrate = true`):
+after a save the page is patched in place rather than reloaded, and the stack
+wires itself again without doubling its listeners, keeping the page's scroll
+position, the stack's scroll position and the reader's own fold choice. rheo
+morphs a page only when every script on it declares the protocol, so a page
+that also loads a package without it still reloads in full.
 
 ## Development
 

@@ -1,5 +1,5 @@
 // A runtime self-test for the stack on `book-2.html` and, for a LIVE stack,
-// `one-book.html`, injected by `check.sh` as the FIRST script in `<head>` of
+// `one-book.html` (and, under `?test=fold`, the chapter fold arrows), injected by `check.sh` as the FIRST script in `<head>` of
 // a copy of that page, so it runs before `contents.js`. It scrolls the page in
 // steps and writes what the stack did into `<pre id="REPORT">` as JSON, which
 // `check.sh` reads back through `chromium --dump-dom` and asserts on.
@@ -96,6 +96,76 @@
         window.dispatchEvent(new Event("scroll"));
         await sleep(800);
       }
+    }
+
+    // THE CHAPTER FOLD ARROWS, when the copy is opened with `?test=fold`:
+    // the last folded hat with an arrow is unfolded by it, the page is
+    // scrolled (onto chapter Two's `c2-2` where there is one, so a live stack
+    // switches its current panel), and the arrow folds it again. Each step
+    // records whether the body is laid out and what the arrow says. Every
+    // row strip's arrow is measured too: shown, inside the strip, and right
+    // of the title.
+    if (new URLSearchParams(location.search).get("test") === "fold") {
+      const toggled = hats.filter((h) => h.querySelector(":scope > .rheo-panel-toggle") && h.classList.contains("rheo-panel-folded"));
+      const fold = { toggles: hats.filter((h) => h.querySelector(":scope > .rheo-panel-toggle")).length };
+      const rowStrips = [...scroller.querySelectorAll(':scope > .rheo-panel-strip')]
+        .filter((h) => h.closest('.rheo-stack[data-strips="row"]'))
+        .map((h) => {
+          const b = h.querySelector(":scope > .rheo-panel-toggle");
+          const t = h.querySelector(":scope > .rheo-panel-title");
+          if (!b) return { label: h.dataset.label, toggle: false };
+          const hr = h.getBoundingClientRect();
+          const br = b.getBoundingClientRect();
+          return {
+            label: h.dataset.label,
+            toggle: true,
+            shown: getComputedStyle(b).display !== "none" && br.width > 0,
+            inside: br.top >= hr.top - 0.5 && br.bottom <= hr.bottom + 0.5 && br.right <= hr.right + 0.5,
+            rightOfTitle: t ? t.getBoundingClientRect().right <= br.left + 0.5 : true,
+            height: +hr.height.toFixed(1),
+          };
+        });
+      fold.rowStrips = rowStrips;
+      // The variable RESOLVED, through a probe: a row stack writes it as a calc.
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden;height:var(--rheo-panel-strip-height)";
+      scroller.appendChild(probe);
+      fold.stripHeight = probe.getBoundingClientRect().height;
+      probe.remove();
+      const hat = toggled[toggled.length - 1];
+      if (!hat) {
+        fold.error = "no folded hat with an arrow";
+      } else {
+        const button = hat.querySelector(":scope > .rheo-panel-toggle");
+        const body = scroller.querySelector(`:scope > .rheo-panel-body[data-panel="${hat.dataset.panel}"]`);
+        const current = () => {
+          const h = scroller.querySelector(':scope > .rheo-panel-header[data-state="current"]');
+          return h ? h.dataset.label : null;
+        };
+        const look = () => ({
+          visible: getComputedStyle(body).display !== "none" && body.getBoundingClientRect().height > 0,
+          folded: hat.classList.contains("rheo-panel-folded"),
+          strip: hat.classList.contains("rheo-panel-strip"),
+          expanded: button.getAttribute("aria-expanded"),
+          current: current(),
+        });
+        fold.label = hat.dataset.label;
+        fold.before = look();
+        button.click();
+        await sleep(400);
+        fold.opened = look();
+        const two = document.getElementById("c2-2") || document.getElementById("s2-2");
+        await go(two ? two.getBoundingClientRect().top + scrollY - 20 : scrollY + 700);
+        fold.scrolled = look();
+        button.click();
+        await sleep(400);
+        fold.closed = look();
+      }
+      const pre = document.createElement("pre");
+      pre.id = "REPORT";
+      pre.textContent = JSON.stringify({ fold });
+      document.body.appendChild(pre);
+      return;
     }
 
     const report = {

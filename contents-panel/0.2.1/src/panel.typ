@@ -125,7 +125,7 @@
 // panels in one placed box cannot sit in two places.
 #let _STATES = ("read", "current", "unread")
 
-#let frame(
+#let _frame(
   cap-text: none,
   label: auto,
   state: none,
@@ -137,6 +137,7 @@
   box-class: none,
   hat-class: none,
   box-attrs: (:),
+  toggle: false,
   body,
 ) = {
   assert(
@@ -223,6 +224,20 @@
               "\u{2191}",
             )
           }
+          // The fold arrow, last so it sits after the top arrow. Its glyph
+          // is drawn by `contents.css` and its click is wired by
+          // `contents.js`, which owns the panel's fold from then on.
+          if toggle and open != false {
+            html.elem(
+              "button",
+              attrs: (
+                class: "rheo-panel-toggle",
+                type: "button",
+                "aria-expanded": if folded == none { "true" } else { "false" },
+                "aria-label": "Sections of " + if name == none { "" } else { name },
+              ),
+            )
+          }
         })
       }
     },
@@ -241,4 +256,15 @@
       html.elem("div", attrs: attrs + box-attrs, body)
     },
   )
+}
+
+// `frame` is `_frame` without `toggle`, the hat's fold arrow. A frame's body is
+// anything at all, so only `panel`, whose body is rows, knows there is
+// something to fold, and it alone passes `toggle`.
+#let frame(..args) = {
+  assert(
+    "toggle" not in args.named(),
+    message: "@rheo/contents-panel: `frame` takes no `toggle`; a panel with rows gets its fold arrow by itself",
+  )
+  _frame(..args)
 }

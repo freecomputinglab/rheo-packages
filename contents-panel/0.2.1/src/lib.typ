@@ -52,7 +52,7 @@
 // project can take the box's shape without its list — see `panel.typ`, which
 // owns everything the two halves share. A frame is a panel, drawn by `stack`
 // below.
-#import "panel.typ": frame, _classes, _SPACE, plain
+#import "panel.typ": frame, _frame, _classes, _SPACE, plain
 
 // ---- Text extraction -----------------------------------------------------
 
@@ -479,7 +479,7 @@
   )
   let levels = _levels(entries)
   let cap = if title != none and href != none { link(href, title) } else { title }
-  frame(
+  _frame(
     cap-text: cap,
     label: if title == none { none } else { plain(title) },
     state: state,
@@ -490,6 +490,7 @@
     box-class: "rheo-contents-box",
     hat-class: if page { "rheo-contents-hat" },
     box-attrs: if fold != none { ("data-fold": str(fold)) } else { (:) },
+    toggle: entries.len() > 0,
     if entries.len() > 0 {
       _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list", fold)
     },

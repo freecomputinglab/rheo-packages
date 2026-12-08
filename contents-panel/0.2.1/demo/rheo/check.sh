@@ -1065,4 +1065,126 @@ else
   note "still.html: chromium not on PATH — scroll: false not checked"
 fi
 
+# 17. CHAPTER FOLD ARROWS. Statically, on book-2.html: every hat whose body
+#     has rows carries exactly one `rheo-panel-toggle` as its last child, a
+#     hat with no rows (Preface, Appendix) carries none, and a folded hat's
+#     arrow says `aria-expanded="false"`, an open one's "true". Then through
+#     `stack-test.js` under `?test=fold`, as in 14-16, on three pages:
+#
+#     - book-2.html (static) and one-book.html (live): clicking the last
+#       folded hat's arrow lays its body out; scrolling (onto chapter Two on
+#       the live page, which makes Two current) leaves it open; clicking the
+#       arrow again hides the body. The arrow's `aria-expanded` follows.
+#     - still.html (`strips: "row"`): every row strip's arrow is shown, sits
+#       inside the strip, right of its title, and the strip keeps its height.
+python3 - "$H" <<'PY' || fail=1
+import os, re, sys
+H = sys.argv[1]
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print("FAIL: book-2.html: " + msg)
+        bad = True
+s = open(os.path.join(H, "book-2.html")).read()
+parts = list(re.finditer(r'<div class="rheo-panel-(header|body)\b[^"]*"[^>]*>', s))
+seen = 0
+for k, m in enumerate(parts):
+    if m.group(1) != "header":
+        continue
+    hat = s[m.start():s.index("</div>", m.end())]
+    label = re.search(r'data-label="([^"]*)"', m.group(0))
+    label = label.group(1) if label else "?"
+    nxt = parts[k + 1] if k + 1 < len(parts) else None
+    body_rows = False
+    if nxt is not None and nxt.group(1) == "body":
+        end = parts[k + 2].start() if k + 2 < len(parts) else len(s)
+        body_rows = "rheo-contents-item" in s[nxt.start():end]
+    toggles = re.findall(r'<button class="rheo-panel-toggle" type="button" aria-expanded="(true|false)"', hat)
+    forced_shut = 'data-open="false"' in m.group(0)
+    want = 1 if body_rows and not forced_shut else 0
+    chk(len(toggles) == want, f"hat {label} carries {len(toggles)} fold arrows, expected {want}")
+    if toggles:
+        seen += 1
+        chk(hat.rstrip().endswith("</button>"), f"hat {label}'s fold arrow is not its last child")
+        folded = "rheo-panel-folded" in m.group(0)
+        chk(toggles[0] == ("false" if folded else "true"), f"hat {label} is {'folded' if folded else 'open'} but its arrow says aria-expanded={toggles[0]}")
+chk(seen == 3, f"expected arrows on the three books' hats, got {seen}")
+if not bad:
+    print(f"  book-2.html: {seen} fold arrows, one per hat with rows, aria-expanded matching the fold")
+sys.exit(1 if bad else 0)
+PY
+if command -v chromium >/dev/null 2>&1; then
+  for page in book-2.html one-book.html still.html; do
+    fold_copy="$H/_fold_check.html"
+    python3 - "$H/$page" "$fold_copy" "$(realpath stack-test.js)" <<'PY'
+import sys
+src, dst, js = sys.argv[1:]
+s = open(src).read()
+open(dst, "w").write(s.replace("<head>", f'<head><script src="file://{js}"></script>', 1))
+PY
+    report=$(timeout 120 chromium --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files \
+      --window-size=1440,900 --virtual-time-budget=30000 \
+      --dump-dom "file://$(realpath "$fold_copy")?test=fold" 2>/dev/null \
+      | python3 -c "
+import html, re, sys
+m = re.search(r'<pre id=\"REPORT\">(.*?)</pre>', sys.stdin.read(), re.S)
+print(html.unescape(m.group(1)) if m else '')
+")
+    rm -f "$fold_copy"
+    if [ -z "$report" ]; then
+      note "$page: stack-test.js wrote no fold report"
+      continue
+    fi
+    python3 - "$page" "$report" <<'PY' || fail=1
+import json, sys
+page, raw = sys.argv[1], sys.argv[2]
+r = json.loads(raw)
+bad = False
+def chk(ok, msg):
+    global bad
+    if not ok:
+        print(f"FAIL: {page}: " + msg)
+        bad = True
+if "error" in r:
+    chk(False, "stack-test.js threw: " + r["error"])
+    sys.exit(1)
+F = r["fold"]
+if page == "still.html":
+    rows = F["rowStrips"]
+    chk(len(rows) > 0, "no row strips to measure")
+    for x in rows:
+        if not x["toggle"]:
+            continue
+        chk(x["shown"], f"row strip {x['label']}: its fold arrow is hidden")
+        chk(x["inside"], f"row strip {x['label']}: its fold arrow overflows the strip")
+        chk(x["rightOfTitle"], f"row strip {x['label']}: its fold arrow overlaps the title")
+        chk(abs(x["height"] - F["stripHeight"]) <= 1, f"row strip {x['label']}: {x['height']}px tall, not {F['stripHeight']}px")
+    chk(any(x["toggle"] for x in rows), "no row strip carries a fold arrow")
+    if not bad:
+        print(f"  still.html: {sum(x['toggle'] for x in rows)} row-strip fold arrows shown inside their strips, right of the title")
+    sys.exit(1 if bad else 0)
+chk("error" not in F, F.get("error", ""))
+if bad:
+    sys.exit(1)
+L = F["label"]
+chk(not F["before"]["visible"] and F["before"]["expanded"] == "false", f"{L} should start folded with aria-expanded=false: {F['before']}")
+chk(F["opened"]["visible"] and not F["opened"]["folded"] and not F["opened"]["strip"], f"clicking {L}'s arrow should open it: {F['opened']}")
+chk(F["opened"]["expanded"] == "true", f"{L}'s arrow should say aria-expanded=true once open: {F['opened']}")
+chk(F["scrolled"]["visible"] and F["scrolled"]["expanded"] == "true", f"{L} should stay open after scrolling: {F['scrolled']}")
+if page == "one-book.html":
+    chk(F["before"]["current"] != F["scrolled"]["current"], f"the scroll should switch the current panel, stayed {F['scrolled']['current']}")
+chk(not F["closed"]["visible"] and F["closed"]["folded"], f"clicking {L}'s arrow again should fold it: {F['closed']}")
+chk(F["closed"]["expanded"] == "false", f"{L}'s arrow should say aria-expanded=false once folded: {F['closed']}")
+if not bad:
+    print(f"  {page}: {L} unfolded by its arrow, stayed open"
+          + (f" while {F['before']['current']} -> {F['scrolled']['current']}" if page == "one-book.html" else " through a scroll")
+          + ", folded again")
+sys.exit(1 if bad else 0)
+PY
+  done
+else
+  note "chromium not on PATH — chapter fold arrows not checked"
+fi
+
 if [ "$fail" -eq 0 ]; then echo "demo/rheo OK"; else echo "demo/rheo FAILED"; exit 1; fi
