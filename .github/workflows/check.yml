@@ -118,8 +118,8 @@ jobs:
           sudo ln -sf "$(command -v google-chrome)" /usr/local/bin/chromium
           chromium --version
 
-      # 0.2.1 only; 0.2.0, 0.1.1 and 0.1.0 are released and frozen. `just check` builds
+      # 0.2.3 only; 0.2.2, 0.2.1, 0.2.0, 0.1.1 and 0.1.0 are released and frozen. `just check` builds
       # `dist/`, compiles the rheo demo, asserts on the built HTML, and runs the
       # headless-Chromium runtime checks.
       - name: contents-panel builds and its rheo demo asserts
-        run: cd contents-panel/0.2.2 && just check
+        run: cd contents-panel/0.2.3 && just check

@@ -8,7 +8,8 @@ labels:
 - feat-chapter-fold
 deps:
 - blocked-by:rheo-packages-contents-panel-rehydrate-c31ad4b6
-closed: false
+closed: true
+closed-at: 2026-12-08T17:37:04+01:00
 ---
 ## Goal
 
