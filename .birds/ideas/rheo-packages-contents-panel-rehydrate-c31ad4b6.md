@@ -7,7 +7,8 @@ priority: 3
 labels:
 - feat-rehydrate-contents-panel
 deps: []
-closed: false
+closed: true
+closed-at: 2026-12-08T17:31:20+01:00
 ---
 ## Goal
 
