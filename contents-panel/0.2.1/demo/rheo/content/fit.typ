@@ -1,4 +1,4 @@
-// A STACK FITTED TO A SHORT WINDOW: `still.typ`'s `scroll: false`,
+// A STACK FITTED TO A SHORT WINDOW: `still.typ`'s `scroll: "none"`,
 // `compress: 0` book with `strips: "row"` and `fit: true`, and a longer
 // chapter Two. On a window too short for the whole stack, the row strips go
 // back to grey bars and then the inactive rows collapse to slivers, a level at
@@ -12,7 +12,7 @@
   panel(
     title: [One],
     href: <f1>,
-    page: true,
+    progress: true,
     fold: 2,
     entries: (
       (title: [One], target: <f1>, depth: 1, number: "1"),
@@ -79,9 +79,8 @@
   panel(title: [End], min-entries: 0),
   compress: 0,
   live: true,
-  scroll: false,
-  bar: [contents],
-  bar-icon: ">_",
+  scroll: "none",
+  bar: (label: [contents], icon: ">_"),
   joined: true,
   strips: "row",
   fit: true,

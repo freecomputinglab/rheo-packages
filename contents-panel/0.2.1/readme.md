@@ -15,6 +15,12 @@ row for the section being read fills in proportion to how far through it the
 reader is; rows already passed stay marked. Below a breakpoint the box is not
 drawn at all.
 
+Where the box sits, and how it behaves, is the stack's business, not
+`contents`'s. `contents` takes `stack:`, a function from the page's own panel
+to the finished stack (`stack` by default), so placement is passed as
+`#show: contents.with(stack: stack.with(side: left))`. See *Stacks*, and
+*A site sets its stack once*.
+
 Modelled on the contents box at [anil.recoil.org](https://anil.recoil.org),
 whose `toc.js` is the source of the progress geometry here — a section runs
 until the next entry at the same depth or shallower, which is what keeps a
@@ -54,7 +60,7 @@ wrapper, the obvious layout, fails the compile for every vertebra whose
 template sets a document title, which is most of them.
 
 So the stack is a *sibling* of the page's content, `position: fixed`, and
-`reserve:` pads the page to keep clear of it. The padding is the box's room:
+the stack's `reserve:` pads the page to keep clear of it. The padding is the box's room:
 the script measures the reserved element's content edge on the panel's side and
 seats the box one `--rheo-panel-gap` beyond it, so an element that centres
 itself (`max-width` and `margin: auto`) centres text and box as one group, with
@@ -145,7 +151,7 @@ panel, and a panel is drawn by putting it in a stack:
 ```typst
 #import "@rheo/contents-panel:0.2.1": frame, stack
 
-#stack(frame(cap-text: "about the author")[
+#stack(frame(title: "about the author")[
   Prose the page hands it, rather than a list the package derived.
 ])
 ```
@@ -164,15 +170,15 @@ stack's business; see *Where it sits*.
 
 | | |
 | --- | --- |
-| `cap-text` | the name on the hat, or `none` for no hat at all |
-| `label` | the hat's name as plain text, for its `data-label` (`auto` derives it from `cap-text`) |
+| `title` | the name on the hat, or `none` for no hat at all |
+| `label` | the hat's name as plain text, for its `data-label` (`auto` derives it from `title`) |
 | `state` | `"read"`, `"current"`, `"unread"` or `none` (see *A book*) |
 | `open` | `auto` (default), `true` or `false`; a folded panel is its hat alone (see *A book*) |
 | `top` | draw the jump-to-top arrow (default `false`) |
 | `aria-label` | the body's accessible name when it has no hat (with a hat, the body is `aria-labelledby` it) |
 | `rookery` | adopt `@rookery/core`'s `--idea-*` palette |
-| `aside-class` | the panel's own class, on both its hat and its body |
-| `box-class` / `box-attrs` | extra classes and attributes on the body |
+| `class` | the panel's own class, on both its hat and its body |
+| `body-class` / `body-attrs` | extra classes and attributes on the body |
 | `hat-class` | extra classes on the hat |
 
 On the paged and EPUB targets a stack emits each frame's body and nothing else
@@ -180,16 +186,17 @@ On the paged and EPUB targets a stack emits each frame's body and nothing else
 pin on a page.
 
 `demo/rheo/content/frame.typ` is the worked example, asserted in `check.sh`:
-the frame comes out a frame, `cap-text` reaches the hat, and none of the list's
+the frame comes out a frame, `title` reaches the hat, and none of the list's
 classes ride along.
 
 ## Stacks
 
 `stack(..panels)` is ONE placed box holding one or more panels, which scrolls
-on its own. Every placement argument lives on it — `side`, `reserve`,
-`breakpoint`, `offset-selector`, `align-selector`, `wrap`, with the meanings
-and defaults `contents` documents under *Arguments* — plus `aria-label`, the
-name of its `nav` landmark (default `"Contents"`). Its positional arguments are
+on its own. Every placement and behaviour argument lives on it — `side`, `reserve`,
+`breakpoint`, `offset-selector`, `align-selector`, `wrap`, `scroll`, `focal`,
+`fit`, `bar`, `joined`, `compress`, `strips`, `live` — with the meanings and
+defaults listed under *Arguments*, plus `aria-label`, the name of its `nav`
+landmark (default `"Contents"`). Its positional arguments are
 what `panel(..)` and `frame(..)` return, in order; `none`, such as a panel
 below its `min-entries`, is skipped, and a stack with nothing left emits
 nothing, not even its responsive rules.
@@ -198,24 +205,57 @@ nothing, not even its responsive rules.
 #import "@rheo/contents-panel:0.2.1": frame, stack
 
 #stack(
-  frame(cap-text: "first")[Some prose.],
-  frame(cap-text: "second")[More prose.],
+  frame(title: "first")[Some prose.],
+  frame(title: "second")[More prose.],
   offset-selector: ".site-header",
 )
 ```
 
-`contents` draws its page's panel inside a stack, and `before:` / `after:`
-put other panels above and below it: it calls
-`stack(..before, own, ..after, ..)` with every placement argument passed
-through, so a call with neither is a stack of one and looks as a 0.1.1 panel
-did. Only the page's own hat is the page-progress track.
+`contents` draws its page's panel inside a stack too. It hands the panel to
+its `stack:` argument, a function from that panel to the finished stack, and
+`stack` is the default, so a call with no arguments is a stack of one with every
+default and looks as a 0.1.1 panel did. Configure the stack by partially
+applying it:
+
+```typst
+#show: contents.with(stack: stack.with(side: left, bar: [contents]))
+```
+
+Other panels above and below the page's own are written in the same function,
+which is also where `compress` goes. Only the page's own hat is the
+page-progress track.
 
 ```typst
 #show: contents.with(
-  before: (panel(title: [Chapter one], href: <one>, entries: (..)),),
-  after: (panel(title: [Chapter three], min-entries: 0),),
+  stack: own => stack(
+    panel(title: [Chapter one], href: <one>, entries: (..)),
+    own,
+    panel(title: [Chapter three], min-entries: 0),
+    compress: 1,
+  ),
 )
 ```
+
+`own` is `none` on a page with no sections, which `stack` skips.
+
+### A site sets its stack once
+
+Every page of a site places its stack the same way, so define one configured
+stack in one place and hand it to every caller: `site-stack(..)` for a
+hand-built stack, and `contents.with(stack: site-stack)` for a page's own.
+
+```typst
+// site.typ
+#import "@rheo/contents-panel:0.2.1": stack
+#let site-stack = stack.with(side: left, offset-selector: ".site-header", bar: [contents])
+
+// a vertebra
+#import "@rheo/contents-panel:0.2.1": contents
+#import "site.typ": site-stack
+#show: contents.with(stack: site-stack)
+```
+
+A page that wants one more difference writes `stack: site-stack.with(compress: 1)`.
 
 **The markup inside the scroller is flat**: each panel is its hat and then its
 body, as siblings, both carrying `data-panel="<index>"`, with no element for
@@ -239,17 +279,17 @@ heights.
 Every hat is `position: sticky` at both ends of the scroller, so the hats of
 earlier panels pile at its top and later ones at its bottom while the current
 panel's rows scroll between them; see *A book* below for that and for what
-`stack`'s `compress`, `follow`, `scroll`, `focal` and `live` do.
+`stack`'s `compress`, `scroll`, `focal` and `live` do.
 
 ### A bar on top
 
-`bar:` (content, the label) and `bar-icon:` (content shown before it) give the
-stack a small bar above all its panels: the icon in the accent, the label in
-the muted title colour, and at the right edge an up-arrow link back to the top
-of the page. There is none by default. `contents` passes both through.
+`bar:` gives the stack a small bar above all its panels: the label in the
+muted title colour, and at the right edge an up-arrow link back to the top of
+the page. It is the label as content, or `(label: .., icon: ..)` to put an icon
+before it, in the accent. There is none by default.
 
 ```typst
-#show: contents.with(bar: [contents], bar-icon: ">_")
+#show: contents.with(stack: stack.with(bar: (label: [contents], icon: ">_")))
 ```
 
 The bar is drawn from the box's own properties (`--rheo-panel-rule`,
@@ -281,7 +321,7 @@ open until the request is withdrawn, after which it follows the attribute again.
 
 #### Fitting a short window
 
-`fit: true` (default `false`; `contents` passes it through; the stack carries
+`stack(fit: true)` (default `false`; the stack carries
 `data-fit="true"`) fits the stack to a window too short to show all of it. Its
 inactive parts collapse to thin grey slivers, one level at a time from the top
 down, and the stack stops at the first level that fits:
@@ -300,7 +340,7 @@ The reader's own unfold always wins: a row or a chapter hat opened by its fold
 arrow, and everything inside it, is never slivered. When the stack still does
 not fit at the deepest level, because of such an unfold or because the book is
 simply long, it scrolls instead, capped to the window (`data-fit-scroll="true"`),
-even under `scroll: false`. A sliver is still its link, and shows its number and
+even under `scroll: "none"`. A sliver is still its link, and shows its number and
 title on hover and keyboard focus as a label over the rows below, without
 moving them. `demo/rheo/content/fit.typ` is the worked example.
 
@@ -308,8 +348,8 @@ moving them. `demo/rheo/content/fit.typ` is the worked example.
 
 With `compress:` set, every hat further than that from the current panel
 shrinks to a strip. `strips: "bar"` (the default) draws it as a 6px grey bar
-whose title drops down on hover. `strips: "row"` (`contents` passes it
-through; the stack carries `data-strips="row"`) draws it as a slim grey row (the
+whose title drops down on hover. `strips: "row"` (the stack carries
+`data-strips="row"`) draws it as a slim grey row (the
 folded hats' grey), about `1.35rem` tall, with the panel's title visible and clickable
 (its `href`) in the muted colour and a hairline between rows. The open panel's
 body is the white page background, so the grey rows are the closed panels and
@@ -322,14 +362,14 @@ sits inside a joined stack with the same side rules and accent edge as a bar.
 ### `joined: true`, one compact box
 
 By default every panel is a closed box of its own, with `--rheo-stack-gap`
-between them and below the bar. `joined: true` (`contents` passes it through;
-the stack carries `data-joined="true"`) draws the whole stack as one box
+between them and below the bar. `joined: true` (the stack carries
+`data-joined="true"`) draws the whole stack as one box
 instead: the bar, if there is one, is its header, and every strip, folded hat
 and the open panel follows with no gap, separated only by a hairline inside a
 single outer border with one continuous accent edge. Reach for it in a book
 whose other panels are all strips (`compress: 0`), where the gaps between
 slivers read as clutter. Hat and strip heights are unchanged, so a joined
-`scroll: true` stack still pins its hats correctly.
+`scroll: "follow"` stack still pins its hats correctly.
 
 `demo/rheo/content/stack.typ` (three panels around a page's own) and
 `frame-stack.typ` (two frames) are the worked examples; `check.sh` asserts the
@@ -345,9 +385,12 @@ marked read, later ones faint, all folded to their hats. The three
 ```typst
 #show: contents.with(
   fold: 2,
-  compress: 1,
-  before: (panel(title: [Chapter one], href: <one>, state: "read", entries: (..)),),
-  after: (panel(title: [Chapter three], href: <three>, state: "unread", entries: (..)),),
+  stack: own => stack(
+    panel(title: [Chapter one], href: <one>, state: "read", entries: (..)),
+    own,
+    panel(title: [Chapter three], href: <three>, state: "unread", entries: (..)),
+    compress: 1,
+  ),
 )
 ```
 
@@ -404,43 +447,43 @@ heights, `--rheo-panel-hat-height` and `--rheo-panel-strip-height`. No script
 measures them, which is why a hat's height must be exact. Hats are painted with
 `--rheo-panel-page-bg`, since rows scroll beneath them.
 
-**Strips.** `stack(compress: n)` (and `contents`'s) turns a hat more than `n`
+**Strips.** `stack(compress: n)` turns a hat more than `n`
 panels from the current one into a strip, `--rheo-panel-strip-height` (`6px`)
 tall, its title hidden. Every strip is the same grey, read or unread: only the
 current panel stands out. Hovering shows the title from its `data-label`, which
 always hangs DOWN from the strip, whichever side of the current panel it is on.
 In a scrolling stack the label of a strip pinned at the scroller's bottom edge is
 clipped by the scroller (room for it, as scroller padding, would move the sticky
-offsets); in a `scroll: false` stack nothing clips. Without a current panel
+offsets); in a `scroll: "none"` stack nothing clips. Without a current panel
 nothing is a strip. Strips too are written at build time, and follow the current
 panel in a live stack.
 
-**A stack that does not scroll: `scroll: false`.** `stack(scroll: false)` (and
-`contents`'s) makes the stack as tall as what it holds: no height cap, no
+**A stack that does not scroll: `scroll: "none"`.** `stack(scroll: "none")`
+makes the stack as tall as what it holds: no height cap, no
 overflow, hats not sticky. A wheel or touch over it scrolls the page, and the
-stack never scrolls on its own, so it behaves as `follow: false` whatever
-`follow` says. States, folding, live switching and progress still run, and the
+stack never scrolls on its own, so it does not follow either. States, folding, live switching and progress still run, and the
 stack stays placed as before; it writes `data-scroll="false"` on `.rheo-stack`.
 Pair it with `compress: 0` so a long book still fits the page height.
 `demo/rheo/content/still.typ` is the worked example.
 
-**Following.** The stack scrolls itself to hold the active row on a focal line,
+**Following.** Under `scroll: "follow"` (the default) the stack scrolls itself to hold the active row on a focal line,
 `stack(focal: 0.33)` of the way down the scroller, easing a fraction of the way
 each frame. Scrolling the stack by hand — wheel, touch, or pressing on it,
 which also catches its scrollbar — pauses that; the next scroll of the page
-resumes it. `follow: false` turns following off. Either way, when rows above
+resumes it. `scroll: "free"` turns following off, leaving a scroll container that
+stays where the reader puts it. Either way, when rows above
 the one being held open or close, the stack's scroll is corrected every frame
 so that row does not move: the active row, or while paused the topmost row in
 view. The spike measured a 143px jump without that correction.
 
 **A whole book on one page: `live`.** A book whose every chapter is printed
 on one page has no build-time current panel: which one is current depends on
-where the reader is. `stack(live: true)` (and `contents`'s) hands that to the
+where the reader is. `stack(live: true)` hands that to the
 script.
 
 ```typst
 #stack(
-  panel(title: [One], href: <c1>, page: true, fold: 2, entries: (..)),
+  panel(title: [One], href: <c1>, progress: true, fold: 2, entries: (..)),
   panel(title: [Two], href: <c2>, fold: 2, entries: (..)),
   panel(title: [Three], href: <c3>, fold: 2, entries: (..)),
   compress: 1,
@@ -457,10 +500,10 @@ rather than reordered. The current panel is the last whose start the reading
 position has passed, or the first while the reader is above them all. When it
 changes, one pass rewrites every panel: `data-state` becomes `read` before it,
 `current` on it and `unread` after; only it is open (a panel built with an
-explicit `open: true` or `false` keeps that); strips, the `before`/`after`
-sides and the four sticky-offset counts are recomputed by the same rule the
+explicit `open: true` or `false` keeps that); strips, the sides before and
+after it and the four sticky-offset counts are recomputed by the same rule the
 build uses; and the page-progress hat (`.rheo-contents-hat`) moves to it, if
-any panel was built with `page: true` — otherwise a live stack draws no page
+any panel was built with `progress: true` — otherwise a live stack draws no page
 progress. Only the current panel's rows are active or filling, its last
 section ending at the next panel's start. The build writes the same state for
 the top of the page — the panel marked `state: "current"`, or else the first —
@@ -577,7 +620,7 @@ on one page would fight over the one value. **This is the one part of the
 script every stack gets**, a stack of bare frames included: a pinned box has
 to clear whatever covers the top of the viewport, and CSS can measure neither
 that element nor the thing the box is meant to line up with. Both arguments
-are therefore `stack`'s, and `contents` forwards them. The script runs once
+are therefore `stack`'s. The script runs once
 per stack, and tracks each panel's rows inside it.
 
 Measured on waterline's weeknotes index, whose about panel is a bare frame:
@@ -792,35 +835,41 @@ Two things this needs, both measured:
 
 ## Arguments
 
-`contents`'s own; `frame`'s are in *The frame on its own* above. The
-placement arguments, from `breakpoint` down, are `stack`'s, passed through.
+`contents`'s own, then `stack`'s; `frame`'s are in *The frame on its own*
+above. `contents` takes nothing about placement: all of that is `stack`'s,
+reached through `stack:`.
 
-| | |
+| `contents` | |
 | --- | --- |
 | `title` | the box's header text, or `auto` for the document's own title |
 | `separator` | selector whose matches become the rows (default `heading`), or `idea` |
 | `title-of` | entry → label content (`auto` uses `entry-title`) |
 | `depth-of` | entry → integer rung (`auto` uses `entry-depth`) |
 | `levels` | depths to include, or `auto` |
-| `entries` | `auto` queries the page; an array of entries replaces the query (see *Rows as data*) |
-| `numbered` | draw `1`/`1.1` numbers (default `true`) |
-| `number-of` | entry → the row's number, a string or content; drawn whatever `numbered` is (`auto` keeps the package's counting) |
+| `numbered` | `true` (default) draws `1`/`1.1` numbers, `false` draws none, or a function entry → the row's number, a string or content |
 | `top` | draw the jump-to-top arrow (default `true`) |
-| `breakpoint` | CSS length below which the panel drops into the flow, or `none` |
-| `side` | which edge the panel is pinned to, `right` (default) or `left` |
-| `reserve` | selector to pad on the panel's side (default `"body"`, `none` to opt out) |
-| `offset-selector` | selector for the project's sticky header, if it has one |
-| `align-selector` | selector to line the panel up with before scrolling |
-| `wrap` | function given the finished stack, to place it in a container of the caller's own; the stack then sits in the flow (needs `reserve: none`) |
-| `before` / `after` | arrays of other panels to stack above and below this page's own (see *Stacks*) |
 | `state` | this page's panel's state (default `"current"`; see *A book*) |
 | `open` | this page's panel open, folded, or `auto` (default) |
 | `fold` | tree depth from which rows start closed, or `none` (default) |
-| `compress` | `stack`'s: panels either side of the current one that keep a full hat, or `none` (default) |
-| `follow` | `stack`'s: keep the active row on the focal line (default `true`) |
-| `scroll` | `stack`'s: `false` makes the stack not a scroll container, as tall as its content, with no following (default `true`; see *A book*) |
-| `focal` | `stack`'s: where that line is, as a fraction of the scroller's height (default `0.33`) |
-| `live` | `stack`'s: the script picks the current panel from the reading position, for a book on one page (default `false`; see *A book*) |
+| `stack` | function from this page's panel (or `none`) to the finished stack (default `stack`; see *Stacks*) |
+
+| `stack` | |
+| --- | --- |
+| `side` | which edge the stack is pinned to, `right` (default) or `left` |
+| `breakpoint` | CSS length below which the stack drops into the flow, or `none` |
+| `reserve` | selector to pad on the stack's side. `auto` (default) is `"body"` for a pinned stack and `none` under `wrap` or `breakpoint: none`; an explicit selector with either is an error |
+| `offset-selector` | selector for the project's sticky header, if it has one |
+| `align-selector` | selector to line the stack up with before scrolling |
+| `wrap` | function given the finished stack, to place it in a container of the caller's own; the stack then sits in the flow |
+| `scroll` | `"follow"` (default) keeps the active row on the focal line; `"free"` scrolls but stays where the reader puts it; `"none"` is not a scroll container, as tall as its content (see *A book*) |
+| `focal` | where the focal line is, as a fraction of the scroller's height (default `0.33`) |
+| `fit` | collapse inactive parts to slivers on a short window (default `false`; see *Fitting a short window*) |
+| `bar` | `none` (default), the bar's label as content, or `(label: .., icon: ..)` |
+| `joined` | draw the stack as one compact box (default `false`) |
+| `compress` | panels either side of the current one that keep a full hat, or `none` (default) |
+| `strips` | how a strip looks, `"bar"` (default) or `"row"` |
+| `aria-label` | the name of the stack's `nav` landmark (default `"Contents"`) |
+| `live` | the script picks the current panel from the reading position, for a book on one page (default `false`; see *A book*) |
 
 Row spacing between a number and its label is `--rheo-contents-num-gap`.
 
@@ -844,14 +893,18 @@ worked case, asserted in `check.sh`.
 
 `contents` draws its rows through `panel`, which takes them as data and never
 queries the page, so a site can draw the panel of *another* page by passing
-that page's sections.
+that page's sections. `stack(panel(..))` is the way to draw rows given as data;
+`contents` takes no `entries:`.
 
 ```typ
-#import "@rheo/contents-panel:0.2.1": panel
+#import "@rheo/contents-panel:0.2.1": panel, stack
 
 #stack(panel(
   title: "Chapter two",
   href: "two.html",
+  state: "current",
+  top: true,
+  progress: true,
   entries: (
     (title: [Alpha], target: "#alpha", depth: 1, number: "1"),
     (title: [Beta], target: <beta>, depth: 2, number: "1.1"),
@@ -859,9 +912,7 @@ that page's sections.
 ))
 ```
 
-`contents` takes the same array as `entries:`, which replaces its query. No
-anchors are emitted then, since the targets already exist:
-`#show: contents.with(entries: (..))`.
+No anchors are emitted for such rows, since the targets already exist.
 
 An entry is a dictionary `(title, target, depth, number, id)`; only `title`,
 `target` and `depth` are required.
@@ -875,10 +926,10 @@ An entry is a dictionary `(title, target, depth, number, id)`; only `title`,
 | `id` | the id the row reports for itself (as `data-id`), set for a page's own entries |
 
 `panel(entries:, title:, href:, state:, open:, fold:, min-entries:, top:,
-aria-label:, rookery:, page:)` returns the panel for a stack, or `none` with fewer than `min-entries`
+aria-label:, rookery:, progress:)` returns the panel for a stack, or `none` with fewer than `min-entries`
 entries (default `1`; `0` draws a hat with no rows). With `href`, the hat's
-title is a link. `page: true` marks the page's own panel, whose hat is the
-page-progress track; `contents` sets it. `state`, `open` and `fold` are
+title is a link. `progress: true` marks the page's own panel, whose hat is the
+page-progress track; `contents` sets it on the panel it draws. `state`, `open` and `fold` are
 described under *A book*. A panel built with `open: false` gets no fold
 arrow on its hat, and neither does one with no rows. With `href`, the title reads as the title, not as a
 browser-default link. Where the panel sits is the stack's
@@ -932,7 +983,9 @@ invisible in the HTML.
 
 ## Changes in 0.2.1
 
-Nothing in 0.2.0 markup or styling has to change.
+Nothing in 0.2.0 markup or styling has to change, but Typst call sites do:
+`contents`, `stack`, `panel` and `frame` lost or renamed arguments. The old
+names fail with an assertion that names the replacement.
 
 | Change | What to do |
 | --- | --- |
@@ -942,6 +995,16 @@ Nothing in 0.2.0 markup or styling has to change.
 | Every chapter hat with section rows carries a fold arrow (`button.rheo-panel-toggle`, with `aria-expanded`) | Nothing; a site that styled the hat's last child should allow for it |
 | The stack survives `rheo watch`'s in-place morph, and the manifest asks for rheo 0.6.4 | Upgrade rheo to 0.6.4; see *Requirements* |
 | `stack(fit: true)` collapses inactive parts to slivers on a short window | Nothing; opt in with `fit: true` |
+| `contents` takes no placement argument (`side`, `breakpoint`, `reserve`, `offset-selector`, `align-selector`, `wrap`, `compress`, `follow`, `scroll`, `focal`, `live`, `bar`, `bar-icon`, `joined`, `strips`, `fit`); it takes `stack:`, a function from the page's panel to the stack | `#show: contents.with(stack: stack.with(side: left))`; define `#let site-stack = stack.with(..)` once and pass `contents.with(stack: site-stack)` |
+| `contents` takes no `before:` / `after:` | `stack: own => stack(..before, own, ..after, compress: 1)` |
+| `contents` takes no `entries:` | Draw rows given as data with `#stack(panel(title: .., entries: .., state: "current", top: true, progress: true))` |
+| `contents`'s `number-of:` is gone, and `numbered:` is `true`, `false` or a function entry → number | Pass the function as `numbered:` |
+| `panel(page: true)` is `panel(progress: true)` | Rename it |
+| `frame`'s `cap-text`, `aside-class`, `box-class` and `box-attrs` are `title`, `class`, `body-class` and `body-attrs` | Rename them |
+| `stack`'s `scroll:` and `follow:` are one `scroll:`, `"follow"` (default), `"free"` or `"none"` | `scroll: true, follow: false` is `scroll: "free"`; `scroll: false` is `scroll: "none"`. The markup is unchanged (`data-follow="false"`, `data-scroll="false"`) |
+| `stack`'s `bar-icon:` is folded into `bar:` | `bar: (label: [contents], icon: ">_")`; `bar: [contents]` for a label alone |
+| `stack`'s `reserve` defaults to `auto`: `"body"` for a pinned stack, `none` under `wrap` or `breakpoint: none`. An explicit selector with either is an error | Drop `reserve: none` written alongside `wrap` or `breakpoint: none`; drop an explicit selector there |
+| `plain`, `rich` and `slug` are private | Import only `contents`, `panel`, `stack`, `frame`, `entry-title` and `entry-depth` |
 
 ## Migrating from 0.1.1
 
@@ -959,7 +1022,7 @@ The later 0.2.0 changes are listed here, one row per change.
 | An item with children carries `.rheo-contents-open` or `.rheo-contents-closed`, a `button.rheo-contents-toggle`, and its child list inside `div.rheo-contents-kids` | A selector that expected `.rheo-contents-children` straight after the row should allow the wrapper |
 | `contents`'s own panel has `state: "current"`, so its hat and body carry `data-state="current"` | Pass `state: none` for the 0.1.1 markup |
 | Hats inside the scroller are `position: sticky`, not `relative` | A project that drops the stack into the flow itself under `breakpoint: none`, other than with `wrap:`, should set `.rheo-panel-header { position: relative }` there |
-| The stack no longer smooth-scrolls the active row to its middle; it follows it to `focal:` and holds rows still as they fold | `follow: false` to turn following off |
+| The stack no longer smooth-scrolls the active row to its middle; it follows it to `focal:` and holds rows still as they fold | `scroll: "free"` to turn following off (0.2.1; it was `follow: false` in 0.2.0) |
 | The panel is a closed box (a hairline on all four sides, the accent on one edge, rounded), not a frame open on one side. `--rheo-panel-border` and `--rheo-panel-bg` are replaced by `--rheo-panel-rule` and `--rheo-panel-surface`; `--rheo-panel-hat-width` and the hat's short rule are gone | A site that styled the open frame's left or bottom rules, or set those properties, should restyle the box |
 | The current hat is filled with the accent, not outlined | A site that drew its own current outline can drop it |
 | The scroller hides its scrollbar | A site that wanted the bar can set `scrollbar-width: auto` on `.rheo-stack-scroll` |

@@ -5,8 +5,8 @@
 #import "@rheo/contents-panel:0.2.1": frame, stack
 
 #stack(
-  frame(cap-text: "first")[Some prose.],
-  frame(cap-text: "second")[More prose.],
+  frame(title: "first")[Some prose.],
+  frame(title: "second")[More prose.],
   offset-selector: none,
 )
 

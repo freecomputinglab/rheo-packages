@@ -14,7 +14,7 @@
 // it is a function here, and `contents` is one caller of it:
 //
 //     #import "@rheo/contents-panel:0.2.1": frame, stack
-//     #stack(frame(cap-text: "about the author")[
+//     #stack(frame(title: "about the author")[
 //       Lachlan Kermode writes here.
 //     ])
 //
@@ -35,7 +35,8 @@
 // `body` — so every branch below misses it.
 #let _SPACE = [ ].func()
 
-// Content -> plain string, for the slug. For the slug and a hat's `data-label`. Same shape as `@rheo/sitemap`'s
+// Content -> plain string, for the slug and a hat's `data-label`. Private,
+// like every `_` name here. Same shape as `@rheo/sitemap`'s
 // `core.typ` `plain`, restated rather than imported: this package deliberately
 // has no dependency on that one.
 //
@@ -51,7 +52,7 @@
 // `linebreak` collapses to a space for the same reason a browser does it: a
 // row is one line, and the two halves of a broken heading must not run
 // together into one word.
-#let plain(c) = {
+#let _plain(c) = {
   if type(c) == str {
     c
   } else if type(c) != content {
@@ -61,9 +62,9 @@
   } else if c.has("text") {
     c.text
   } else if c.has("children") {
-    c.children.map(plain).fold("", (a, b) => a + b)
+    c.children.map(_plain).fold("", (a, b) => a + b)
   } else if c.has("body") {
-    plain(c.body)
+    _plain(c.body)
   } else {
     ""
   }
@@ -83,7 +84,7 @@
 // `docs/spikes/contents-stack/readme.md`.
 //
 //     #import "@rheo/contents-panel:0.2.1": frame, stack
-//     #stack(frame(cap-text: "about the author")[Some prose.])
+//     #stack(frame(title: "about the author")[Some prose.])
 //
 // The keys are `rheo-panel` (a marker `stack` checks), `hat` (`none`, or
 // `(index, id, place: (:)) => content`), `body` (`(index, hat-id, place: (:))
@@ -96,9 +97,10 @@
 // panel's `state` as the stack derived it, which then replaces the panel's
 // own for both parts; see `stack`.
 //
-// `cap-text` — the name on the hat, or `none` for no hat at all.
+// `title` — the name on the hat, or `none` for no hat at all. `panel` calls
+//   it the same thing.
 // `label` — the hat's name as plain text, for `data-label` (a strip shows it
-//   on hover). `auto` derives it from `cap-text`.
+//   on hover). `auto` derives it from `title`.
 // `state` — `"read"`, `"current"`, `"unread"` or `none`: where the panel sits
 //   in the reader's progress through a book. Set as `data-state` on the hat
 //   and the body, which is all it does here; `contents.css` styles it, and
@@ -114,11 +116,11 @@
 // `rookery` — adopt `@rookery/core`'s `--idea-*` palette. A stack holding a
 //   rookery panel carries `.rheo-panel-rookery`; see "Adopting the rookery's
 //   theme" in `contents.css`.
-// `aside-class` — the panel's own class, on BOTH its elements, since there is
-//   no element wrapping the two to hang it on.
-// `box-class` / `box-attrs` — extra classes and attributes on the body.
-// `hat-class` — extra classes on the hat. `panel` uses it to mark the page's
-//   own hat as the page-progress track.
+// `class` — the panel's own class, on BOTH its elements, since there is no
+//   element wrapping the two to hang it on.
+// `hat-class` — extra classes on the hat alone.
+// `body-class` / `body-attrs` — extra classes and attributes on the body
+//   alone.
 //
 // WHERE THE PANEL SITS IS NOT HERE. `side`, `offset-selector`,
 // `align-selector`, the reserved column and `wrap` are all `stack`'s: two
@@ -126,17 +128,17 @@
 #let _STATES = ("read", "current", "unread")
 
 #let _frame(
-  cap-text: none,
+  title: none,
   label: auto,
   state: none,
   open: auto,
   top: false,
   aria-label: none,
   rookery: false,
-  aside-class: none,
-  box-class: none,
+  class: none,
   hat-class: none,
-  box-attrs: (:),
+  body-class: none,
+  body-attrs: (:),
   toggle: false,
   body,
 ) = {
@@ -166,7 +168,7 @@
     }
     attrs
   }
-  let name = if label != auto { label } else if cap-text == none { none } else { plain(cap-text) }
+  let name = if label != auto { label } else if title == none { none } else { _plain(title) }
   (
     rheo-panel: true,
     rookery: rookery,
@@ -175,7 +177,7 @@
     // PAGED AND EPUB TARGETS GET THE BODY ALONE. A hat and two rules are a
     // pinned box's furniture, and there is nothing to pin on a page.
     paged: body,
-    hat: if cap-text == none { none } else {
+    hat: if title == none { none } else {
       (index, id, place: (:)) => {
         let state = state-in(place)
         let folded = folded-in(place)
@@ -185,7 +187,7 @@
           class: _classes(
             "rheo-panel-header",
             hat-class,
-            aside-class,
+            class,
             folded,
             if strip { "rheo-panel-strip" },
             if side != none { "rheo-panel-" + side },
@@ -211,7 +213,7 @@
           )
         }
         html.elem("div", attrs: attrs, {
-          html.elem("span", attrs: (class: "rheo-panel-title"), cap-text)
+          html.elem("span", attrs: (class: "rheo-panel-title"), title)
           if top {
             html.elem(
               "a",
@@ -243,7 +245,7 @@
     },
     body: (index, hat-id, place: (:)) => {
       let state = state-in(place)
-      let attrs = (class: _classes("rheo-panel-body", box-class, aside-class, folded-in(place)), "data-panel": str(index))
+      let attrs = (class: _classes("rheo-panel-body", body-class, class, folded-in(place)), "data-panel": str(index))
       if state != none { attrs.insert("data-state", state) }
       let attrs = forced(attrs, place)
       if hat-id != none {
@@ -253,7 +255,7 @@
         attrs.insert("role", "group")
         attrs.insert("aria-label", aria-label)
       }
-      html.elem("div", attrs: attrs + box-attrs, body)
+      html.elem("div", attrs: attrs + body-attrs, body)
     },
   )
 }
@@ -261,10 +263,26 @@
 // `frame` is `_frame` without `toggle`, the hat's fold arrow. A frame's body is
 // anything at all, so only `panel`, whose body is rows, knows there is
 // something to fold, and it alone passes `toggle`.
+//
+// The names `frame` took before 0.2.1 are caught here with the new name in the
+// message, rather than left to Typst's bare "unexpected argument".
+#let _RENAMED = (
+  "cap-text": "title",
+  "aside-class": "class",
+  "box-class": "body-class",
+  "box-attrs": "body-attrs",
+)
+
 #let frame(..args) = {
   assert(
     "toggle" not in args.named(),
     message: "@rheo/contents-panel: `frame` takes no `toggle`; a panel with rows gets its fold arrow by itself",
   )
+  for (old, new) in _RENAMED {
+    assert(
+      old not in args.named(),
+      message: "@rheo/contents-panel: `frame`'s `" + old + "` is now `" + new + "`",
+    )
+  }
   _frame(..args)
 }

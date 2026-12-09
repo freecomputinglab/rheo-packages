@@ -1,15 +1,22 @@
-// The `entries:` path. The rows are supplied as data instead of queried from
-// the page, so no anchors are emitted: the targets already exist. The last
+// Rows as data: `stack(panel(entries: ..))` with no `contents` at all. The
+// rows are supplied instead of queried from the page, so no anchors are
+// emitted: the targets already exist. The last
 // entry says depth 4 straight after a depth-1 row and must land exactly one
 // level deeper, under "Alpha elsewhere".
 #set document(title: "Entries demo")
-#import "@rheo/contents-panel:0.2.1": contents
+#import "@rheo/contents-panel:0.2.1": panel, stack
 
-#show: contents.with(entries: (
-  (title: [One], target: "#one", depth: 1, number: "1"),
-  (title: [One a], target: "#one-a", depth: 2, number: "1.1"),
-  (title: [Alpha elsewhere], target: <alpha>, depth: 1, number: "2"),
-  (title: [Deep], target: "#deep", depth: 4),
+#stack(panel(
+  title: [Entries demo],
+  top: true,
+  state: "current",
+  progress: true,
+  entries: (
+    (title: [One], target: "#one", depth: 1, number: "1"),
+    (title: [One a], target: "#one-a", depth: 2, number: "1.1"),
+    (title: [Alpha elsewhere], target: <alpha>, depth: 1, number: "2"),
+    (title: [Deep], target: "#deep", depth: 4),
+  ),
 ))
 
 #html.elem("h1", attrs: (id: "one"))[One]

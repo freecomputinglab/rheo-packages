@@ -43,7 +43,7 @@
 // wrote. That is a feature rather than a workaround: core's `text_to_id` maps
 // whitespace to `-` and lowercases and otherwise keeps the text as-is, so a
 // heading ending in `!` yields an id ending in `!` and two headings with the
-// same text yield the SAME id. Neither is usable as a link target. `slug` below
+// same text yield the SAME id. Neither is usable as a link target. `_slug` below
 // drops punctuation and `_ids` deduplicates.
 
 // ---- The frame -----------------------------------------------------------
@@ -52,12 +52,17 @@
 // project can take the box's shape without its list — see `panel.typ`, which
 // owns everything the two halves share. A frame is a panel, drawn by `stack`
 // below.
-#import "panel.typ": frame, _frame, _classes, _SPACE, plain
+#import "panel.typ": frame, _frame, _classes, _SPACE, _plain
 
 // ---- Text extraction -----------------------------------------------------
 
-// `plain`, content -> plain string, lives in `panel.typ` with the frame, which
-// needs it for a hat's `data-label`; it is imported above and re-exported.
+// `_plain`, content -> plain string, lives in `panel.typ` with the frame, which
+// needs it for a hat's `data-label`; it is imported above.
+//
+// EVERY HELPER HERE IS `_`-PREFIXED. Typst has no export list, so anything
+// top-level in this file is importable from the package; the underscore is how
+// this package says which names are not its API. The public names are
+// `contents`, `panel`, `stack`, `frame`, `entry-title` and `entry-depth`.
 
 // Content -> content, for the row's label, keeping the heading's own inline
 // markup: a `raw` stays a `<code>`, an `emph` stays an `<em>`. The label used
@@ -85,7 +90,7 @@
 // rather than adding another branch.
 #let _INLINE = (emph, strong, underline, strike, highlight, super, sub)
 
-#let rich(c) = {
+#let _rich(c) = {
   if type(c) == str {
     c
   } else if type(c) != content {
@@ -95,9 +100,9 @@
     // is the case that prompted all this: `== Planning with \`beads\``.
     c
   } else if c.func() in _INLINE {
-    (c.func())(rich(c.body))
+    (c.func())(_rich(c.body))
   } else if c.has("children") {
-    c.children.map(rich).join()
+    c.children.map(_rich).join()
   } else if c.has("body") {
     // Unwrapped: `link` (an `<a>` inside an `<a>` is invalid HTML that
     // browsers repair by closing the outer one early, breaking the row's own
@@ -106,7 +111,7 @@
     // posts are a bare `#link(..)[..]`. A link contributes its body and
     // loses its href, which costs a reader nothing — the destination is one
     // click away in the section the row points at.
-    rich(c.body)
+    _rich(c.body)
   } else {
     c
   }
@@ -116,7 +121,7 @@
 // (`\p{L}`/`\p{N}`, not `a-z0-9`): a fragment id may hold non-ASCII per HTML5,
 // and restricting to ASCII would collapse a whole Greek or Cyrillic heading to
 // the empty string. Every other run of characters becomes a single `-`.
-#let slug(s) = {
+#let _slug(s) = {
   let t = lower(s).replace(regex("[^\\p{L}\\p{N}]+"), "-").trim("-")
   // A heading of nothing but punctuation still needs a target to link to.
   if t == "" { "section" } else { t }
@@ -148,7 +153,7 @@
       out.push(own)
       continue
     }
-    let base = slug(plain(h.title))
+    let base = _slug(_plain(h.title))
     let n = seen.at(base, default: 0) + 1
     seen.insert(base, n)
     out.push(if n == 1 { base } else { base + "-" + str(n) })
@@ -228,57 +233,83 @@
 #let _IDEA-KIND = "rheo-idea"
 #let _idea-selector = figure.where(kind: _IDEA-KIND)
 
-// Entries for every idea inside the page brackets, with real nesting depth.
+// ---- Walking the page, skipping replayed content -------------------------
 //
-// `region`/`v` are the page brackets; see `contents`. Depth is an idea's
-// LITERAL containment — one `#idea` written inside another's body — read off
-// the edge markers, because a figure is seen before its own bracket opens and
-// so counts only its enclosing ideas.
+// THE ONE WALK BOTH ENTRY RESOLVERS SHARE: every element matching `sel` that
+// sits inside the page brackets and is NOT replayed content, in document
+// order, each with the idea depth it sits at.
 //
-// Windowed ideas are skipped. A `show figure.where(kind: ..)` rule does not
-// remove the original figure from `query()`, so a note windowed onto this page
-// re-exposes every idea its stored body ever contained; without the
-// `window-depth` guard each of those would be listed again as though it were
-// a section of this page. rookery's own outline carries the same guard for the
-// same reason.
-#let _idea-entries(region, v) = {
+// `region`/`v` are the page brackets; see `contents`.
+//
+// A `#window` replays a note's whole stored body, headings and ideas
+// included, and those are really rendered on this page: they sit inside the
+// page brackets and `query()` returns them, so a bracket test alone cannot
+// tell them from the page's own sections. MEASURED on waterline's ohrg.org,
+// before the plain path had this guard: on a minted idea page rookery renders
+// the Backlinks block as folded windows, so `/ideas/jensen-suther-novel-
+// organism-form` listed five sections of which four belonged to the post
+// citing it, and 15 of that site's 30 panelled pages were wrong the same way.
+// A `show figure.where(..)` rule does not remove the original figure from
+// `query()` either, so a windowed note re-exposes every idea its stored body
+// ever contained; rookery's own outline carries the same guard.
+//
+// The walk reads `@rookery/core`'s `<rookery-edge>` markers, which `_bracket`
+// wraps around every idea AND every window, told apart by
+// `rookery-container`. Anything that is not an idea is treated as a window:
+// the guard's job is to notice we are inside SOMETHING that replays stored
+// content, and erring that way skips an entry rather than listing a
+// duplicate. A project with no rookery queries a label that never occurs,
+// leaves both depths at zero, and gets the plain bracket-filtered list.
+//
+// THE GUARD IS RELATIVE to the window depth the PANEL ITSELF sits at, which is
+// not always zero: a `#window` replays a note's whole stored body, and in
+// rookery mode this panel is part of that body, so a weeknote windowed onto
+// another page brings its panel along inside the window. MEASURED on the
+// weeknotes index, which is one `#window(tagged: "weeknote")`: with an
+// absolute `window-depth > 0` every idea in the window was read as an echo,
+// every panel there resolved to zero entries, and the page rendered no panels
+// at all. Relative, a windowed panel lists its own window's ideas and still
+// skips anything a window NESTED inside it replays. `base` is read off the
+// first element of this panel's own region, before that element's own
+// bracket is applied — `#window`'s open edge is emitted outside the body it
+// replays, so by then the depth is already right.
+//
+// Idea depth is an idea's LITERAL containment — one `#idea` written inside
+// another's body — read off the same markers, because a figure is seen before
+// its own bracket opens and so counts only its enclosing ideas.
+#let _walk(region, v, sel) = {
   let idea-depth = 0
   let window-depth = 0
-  // The window depth the PANEL ITSELF sits at, which is not always zero: a
-  // `#window` replays a note's whole stored body, and in rookery mode this
-  // panel is part of that body, so a weeknote windowed onto another page
-  // brings its panel along inside the window.
-  //
-  // The guard below is therefore RELATIVE to this, not absolute. MEASURED on
-  // the weeknotes index, which is one `#window(tagged: "weeknote")`: with an
-  // absolute `window-depth > 0` every idea in the window was read as an echo,
-  // every panel there resolved to zero entries, and the page rendered no
-  // panels at all. Relative, a windowed panel lists its own window's ideas
-  // and still skips anything a window NESTED inside it replays.
-  //
-  // Read off the first element of this panel's own region, before that
-  // element's own bracket is applied — `#window`'s open edge is emitted
-  // outside the body it replays, so by then the depth is already right.
   let base = none
   let out = ()
-  for el in query(selector(<rookery-edge>).or(selector(_idea-selector))) {
+  for el in query(selector(<rookery-edge>).or(sel)) {
     if base == none and region.at(el.location()) == v { base = window-depth }
-    if el.func() == metadata {
+    // Told apart by the label rather than by `metadata`, so a `separator`
+    // that itself selects metadata still gets its matches back as entries.
+    if el.has("label") and el.label == <rookery-edge> {
       let m = el.value
       if type(m) != dictionary { continue }
       let edge = m.at("rookery-edge", default: none)
-      let container = m.at("rookery-container", default: none)
       let step = if edge == "open" { 1 } else if edge == "close" { -1 } else { 0 }
-      // Ideas and windows are bracketed by the same marker, told apart by
-      // `rookery-container`. Anything that is not an idea is treated as a
-      // window: the guard's job is to notice we are inside SOMETHING that
-      // replays stored content, and erring that way skips an entry rather
-      // than listing a duplicate.
-      if container == _IDEA-KIND { idea-depth += step } else { window-depth += step }
+      if m.at("rookery-container", default: none) == _IDEA-KIND {
+        idea-depth += step
+      } else {
+        window-depth += step
+      }
       continue
     }
     if window-depth > (if base == none { 0 } else { base }) { continue }
     if region.at(el.location()) != v { continue }
+    out.push((el: el, idea-depth: idea-depth))
+  }
+  out
+}
+
+// Entries for every idea inside the page brackets, with real nesting depth.
+#let _idea-entries(region, v) = {
+  let out = ()
+  for x in _walk(region, v, _idea-selector) {
+    let el = x.el
     // The payload sits among the figure body's immediate children.
     let payload = el.body.children.find(x => x.func() == metadata)
     if payload == none { continue }
@@ -293,57 +324,18 @@
     // minted page replays the note's stored body under rookery's own inner
     // `show figure` rule, which claims each figure before the anchor rule
     // below can, so an anchor stamped there is never emitted.
-    out.push((title: name, depth: idea-depth, loc: el.location(), id: pv.at("id", default: none)))
+    out.push((title: name, depth: x.idea-depth, loc: el.location(), id: pv.at("id", default: none)))
   }
   out
 }
 
-// Entries for every `separator` match inside the page brackets that is NOT
-// replayed content — the plain-selector counterpart of `_idea-entries`
-// above, and it exists for exactly the same reason.
-//
-// A `#window` replays a note's whole stored body, headings included, and
-// those headings are really rendered on this page: they sit inside the page
-// brackets and `query()` returns them, so a bracket test alone cannot tell
-// them from the page's own sections. `_idea-entries` has always guarded
-// against this; the plain path did not, and off a rookery that was harmless
-// because nothing replays anything there.
-//
-// MEASURED on waterline's ohrg.org, a rookery whose posts keep ordinary
-// headings — one idea per post, sections not hatched — and which therefore
-// uses `separator: heading`. On a minted idea page rookery renders the
-// Backlinks block as folded windows, so `/ideas/jensen-suther-novel-organism-
-// form` listed five sections of which four belonged to the post citing it.
-// 15 of that site's 30 panelled pages were wrong the same way.
-//
-// The walk mirrors `_idea-entries` exactly — same markers, same relative
-// `base`, same treatment of a non-idea container as a window — so the two
-// resolvers cannot drift apart. A project with no `<rookery-edge>` markers
-// queries a label that never occurs, leaves `window-depth` at zero, and gets
-// precisely the bracket-filtered list it got before this function existed.
+// Entries for every `separator` match inside the page brackets.
 #let _plain-entries(region, v, separator, label-of, rung-of) = {
-  let window-depth = 0
-  let base = none
-  let out = ()
-  for el in query(selector(<rookery-edge>).or(separator)) {
-    if base == none and region.at(el.location()) == v { base = window-depth }
-    if el.func() == metadata {
-      let m = el.value
-      if type(m) != dictionary { continue }
-      let edge = m.at("rookery-edge", default: none)
-      let container = m.at("rookery-container", default: none)
-      let step = if edge == "open" { 1 } else if edge == "close" { -1 } else { 0 }
-      // Anything that is not an idea is treated as a window, erring towards
-      // skipping an entry rather than listing a duplicate — `_idea-entries`
-      // makes the same call for the same reason.
-      if container != _IDEA-KIND { window-depth += step }
-      continue
-    }
-    if window-depth > (if base == none { 0 } else { base }) { continue }
-    if region.at(el.location()) != v { continue }
-    out.push((title: label-of(el), depth: rung-of(el), loc: el.location()))
-  }
-  out
+  _walk(region, v, separator).map(x => (
+    title: label-of(x.el),
+    depth: rung-of(x.el),
+    loc: x.el.location(),
+  ))
 }
 
 // ---- The tree --------------------------------------------------------------
@@ -400,8 +392,8 @@
         if number != none {
           html.elem("span", attrs: (class: "rheo-contents-num"), number)
         }
-        // `rich`, not `plain`: the row keeps the heading's own inline markup.
-        html.elem("span", attrs: (class: "rheo-contents-label"), if type(e.title) == str { e.title } else { rich(e.title) })
+        // `_rich`, not `_plain`: the row keeps the heading's own inline markup.
+        html.elem("span", attrs: (class: "rheo-contents-label"), if type(e.title) == str { e.title } else { _rich(e.title) })
       }))
       if kids {
         // The manual disclosure. A sibling of the row rather than inside it,
@@ -413,7 +405,7 @@
             class: "rheo-contents-toggle",
             type: "button",
             "aria-expanded": if open { "true" } else { "false" },
-            "aria-label": "Subsections of " + plain(e.title),
+            "aria-label": "Subsections of " + _plain(e.title),
           ),
         )
         html.elem(
@@ -452,9 +444,9 @@
 // `top` — the jump-to-top arrow in the hat.
 // `aria-label` — the body's name when it has no hat; `auto` is "Contents".
 // `rookery` — adopt the rookery's `--idea-*` palette (see `frame`).
-// `page` — this is the page's OWN panel, so its hat is also the
-//   page-progress track. `contents` sets it on the panel it draws; a panel of
-//   another page reports no progress through this one.
+// `progress` — this hat is the PAGE-PROGRESS TRACK: it fills as the reader
+//   scrolls the page. Set it on the panel of the page being read, and on no
+//   other; `contents` sets it on the panel it draws.
 // `state` / `open` — see `frame`. A `"read"` panel draws every row as passed.
 // `fold` — `none`, or the tree depth from which an item's children start
 //   closed. The active row's ancestors open as the reader reaches them, and an
@@ -470,7 +462,7 @@
   top: false,
   aria-label: auto,
   rookery: false,
-  page: false,
+  progress: false,
 ) = {
   if entries.len() < min-entries { return none }
   assert(
@@ -480,16 +472,16 @@
   let levels = _levels(entries)
   let cap = if title != none and href != none { link(href, title) } else { title }
   _frame(
-    cap-text: cap,
-    label: if title == none { none } else { plain(title) },
+    title: cap,
+    label: if title == none { none } else { _plain(title) },
     state: state,
     open: open,
     top: top,
     aria-label: if aria-label == auto { "Contents" } else { aria-label },
     rookery: rookery,
-    box-class: "rheo-contents-box",
-    hat-class: if page { "rheo-contents-hat" },
-    box-attrs: if fold != none { ("data-fold": str(fold)) } else { (:) },
+    body-class: "rheo-contents-box",
+    hat-class: if progress { "rheo-contents-hat" },
+    body-attrs: if fold != none { ("data-fold": str(fold)) } else { (:) },
     toggle: entries.len() > 0,
     if entries.len() > 0 {
       _rows(entries, levels, 0, entries.len(), 1, "rheo-contents-list", fold)
@@ -523,40 +515,79 @@
 // `..panels` — what `panel(..)` and `frame(..)` return, in order. `none`, such
 //   as a panel below its `min-entries`, is skipped. With no panels left the
 //   stack emits nothing at all, its responsive rules included.
-// `side`, `reserve`, `breakpoint`, `offset-selector`, `align-selector`, `wrap`
-//   — see `contents`, which passes its own straight through.
-// `aria-label` — the name of the scroller's `nav` landmark.
-// `compress` — `none`, or how many panels either side of the current one keep
-//   a full hat. Further than that a hat is a STRIP, `--rheo-panel-strip-height`
-//   tall with its title shown on hover, so a long book's stack stays short.
-//   Needs a panel with `state: "current"`; without one nothing is a strip.
-// `follow` — keep the active row on the focal line as the reader scrolls the
-//   page (default `true`). `false` leaves the stack where the reader puts it;
-//   folding still never moves the row under them.
-// `scroll` — whether the stack is a scroll container (default `true`). `false`
-//   makes it one that never scrolls: no height cap, no overflow, hats not
-//   sticky, so a wheel or touch over it scrolls the page, and it behaves as
-//   `follow: false`. The stack is as tall as its content. Emits
-//   `data-scroll="false"`.
-// `bar` — content (the label, e.g. `[contents]`) or `none` (default). Given,
-//   the stack opens with a small BAR above all its panels: `bar-icon` in the
-//   accent, the label, and at the right edge an up-arrow link to the top of
-//   the page and, last, a fold button (`.rheo-stack-bar-fold`) whose click
-//   area is the whole bar: it folds the stack down to the bar and unfolds it
-//   again (see `contents.js` for `data-autofold`). The bar sits OUTSIDE the
-//   scroller, so it never scrolls away and never offsets a sticky hat; a
-//   scrolling stack's height cap makes room for it. Emits `data-bar="true"`.
-// `bar-icon` — content shown before the label (e.g. `">_"`) or `none`.
-// `joined` — `false` (default) draws each panel as a box of its own with a gap
-//   between them. `true` draws the whole stack as ONE compact box: the bar (if
-//   any) is its header and every panel follows with no gap, separated by
-//   hairlines inside a single outer border. Emits `data-joined="true"`.
-// `strips` — how a compressed hat looks: `"bar"` (default) is the grey bar
-//   described under `compress`; `"row"` draws it as a SLIM ROW on the page
-//   background, a little taller than the bar, with the panel's title visible
-//   and clickable (its `href`). On hover a row only fills with a light wash:
-//   no label drops down and the height never changes. Emits
-//   `data-strips="row"`.
+//
+// WHERE THE STACK SITS:
+//
+// `side` — which edge the stack is pinned to, `right` (the default) or
+//   `left`. It mirrors the frame of every panel in the stack (see
+//   `contents.css`'s `side: left` block) AND picks the side `reserve` pads,
+//   so the room made for the box is on the side the box is actually on.
+// `breakpoint` — a CSS length, or `none`. BELOW this viewport width the stack
+//   drops out of its pinned column and into the flow above the content: a
+//   rail beside the text has nowhere to sit on a phone. Below it too, a tap
+//   on a FOLDED panel's hat opens that panel's rows in place instead of
+//   following the hat's link; a tap on an open hat follows it. Emits
+//   `data-breakpoint`.
+//
+//   `none` emits no width-keyed CSS at all and hands the whole responsive
+//   decision to the project's own stylesheet — including `reserve`, which is
+//   width-keyed too. Worth doing wherever the project ALSO has its own rules
+//   at the same width (a two-column layout, say), because the breakpoint
+//   cannot be a custom property and would otherwise be written twice with
+//   nothing keeping the two copies in step.
+//
+//   This is a Typst parameter and not a CSS variable because A CUSTOM PROPERTY
+//   CANNOT BE USED IN AN `@media` QUERY — `@media (max-width: var(--x))` does
+//   not work in any browser. So the breakpoint rule is the one rule this
+//   package emits per page instead of shipping in `contents.css`.
+// `reserve` — a CSS selector to pad on the side the stack is on, so the page's
+//   own content stays clear of it, or `none`. The stack is `position: fixed`
+//   (see `contents` on why it cannot be a column in a flex row), so it takes
+//   no space in the flow and something has to make room for it.
+//
+//   `auto` (the default) is `"body"` for a pinned stack, and `none` where
+//   nothing is pinned — under `wrap`, whose container places the stack, and
+//   under `breakpoint: none`, where the project owns the reservation. An
+//   explicit selector with either of those is an error rather than ignored.
+//
+//   THE PADDING IS THE BOX'S ROOM, AND THE BOX IS SEATED IN IT. It is the
+//   panel's width plus ONE `--rheo-panel-gap`, and `contents.js` places the box
+//   a gap beyond the element's content edge, so the box ends flush with the
+//   element's outer edge. An element that centres itself (`max-width` and
+//   `margin: auto`) therefore centres text and box as one group, without this
+//   package knowing the column's width.
+// `offset-selector` — optional CSS selector for the project's own sticky
+//   header. When given, the script measures that element, pins the box flush
+//   beneath it, and scrolls a clicked section to just below it. When `none`,
+//   `--rheo-panel-top` is used as-is.
+// `align-selector` — optional CSS selector for something the stack should line
+//   up with BEFORE the reader has scrolled, typically the first section's own
+//   header. The script takes whichever of this and the sticky-header offset is
+//   lower on the page, so the stack starts level with that element and then
+//   rises with it until it pins under the header — which is what `position:
+//   sticky` would do if the stack could be a column, and it cannot.
+// `wrap` — a function applied to the finished stack (the aside) before it is
+//   emitted, so a caller can place it in a container of its own choosing
+//   instead of the package pinning it with `position: fixed`. When given, the
+//   stack carries `data-rheo-panel-wrapped` and the CSS drops it back into the
+//   flow, since its container now decides where it sits.
+//
+// HOW IT SCROLLS:
+//
+// `scroll` — one of three:
+//   - `"follow"` (default): the stack is a scroll container, and it keeps the
+//     active row on the focal line as the reader scrolls the page.
+//   - `"free"`: a scroll container that stays where the reader puts it.
+//     Folding still never moves the row under them. Emits
+//     `data-follow="false"`.
+//   - `"none"`: not a scroll container at all — no height cap, no overflow,
+//     hats not sticky, so a wheel or touch over it scrolls the page. The
+//     stack is as tall as its content. Emits `data-scroll="false"`.
+//   The fourth combination the two flags this replaced allowed — not
+//   scrolling, yet following — had no meaning, which is why it is one
+//   argument.
+// `focal` — where the active row is held under `scroll: "follow"`, as a
+//   fraction of the scroller's height from its top (default `0.33`).
 // `fit` — `false` (default) or `true`. True fits the stack to a SHORT WINDOW:
 //   when the window is not tall enough to show the whole stack, its inactive
 //   parts collapse to thin SLIVERS, one level at a time from the top down,
@@ -567,12 +598,41 @@
 //   that fits, so a tall enough window changes nothing. A reader's own unfold
 //   always wins: a row or hat opened with its fold arrow, and everything in
 //   it, is never slivered. When the deepest level still does not fit, the
-//   stack scrolls instead, capped to the window, even under `scroll: false`.
+//   stack scrolls instead, capped to the window, even under `scroll: "none"`.
 //   A sliver is still its link, and shows its title on hover and focus.
 //   Nothing changes in the topbar (below `breakpoint`) or when the stack is
 //   folded to its bar. Emits `data-fit="true"`.
-// `focal` — where the active row is held, as a fraction of the scroller's
-//   height from its top (default `0.33`).
+//
+// HOW IT LOOKS:
+//
+// `bar` — `none` (default), the bar's label as content (e.g. `[contents]`),
+//   or `(label: .., icon: ..)` to put an icon (e.g. `">_"`) in the accent
+//   before the label. Given, the stack opens with a small BAR above all its
+//   panels: the icon, the label, and at the right edge an up-arrow link to
+//   the top of the page and, last, a fold button (`.rheo-stack-bar-fold`)
+//   whose click area is the whole bar: it folds the stack down to the bar and
+//   unfolds it again (see `contents.js` for `data-autofold`). The bar sits
+//   OUTSIDE the scroller, so it never scrolls away and never offsets a sticky
+//   hat; a scrolling stack's height cap makes room for it. Emits
+//   `data-bar="true"`.
+// `joined` — `false` (default) draws each panel as a box of its own with a gap
+//   between them. `true` draws the whole stack as ONE compact box: the bar (if
+//   any) is its header and every panel follows with no gap, separated by
+//   hairlines inside a single outer border. Emits `data-joined="true"`.
+// `compress` — `none`, or how many panels either side of the current one keep
+//   a full hat. Further than that a hat is a STRIP, `--rheo-panel-strip-height`
+//   tall with its title shown on hover, so a long book's stack stays short.
+//   Needs a panel with `state: "current"`; without one nothing is a strip.
+// `strips` — how a strip looks, under `compress` or `fit`: `"bar"` (default)
+//   is the grey bar described under `compress`; `"row"` draws it as a SLIM ROW
+//   on the page background, a little taller than the bar, with the panel's
+//   title visible and clickable (its `href`). On hover a row only fills with a
+//   light wash: no label drops down and the height never changes. Emits
+//   `data-strips="row"`.
+// `aria-label` — the name of the scroller's `nav` landmark.
+//
+// A BOOK:
+//
 // `live` — for a whole book printed on ONE page (default `false`). The
 //   script, not the build, then decides which panel is current: the one whose
 //   part of the page holds the reading position. A panel's part runs from its
@@ -587,6 +647,11 @@
 //   from it, so the HTML is right before any script runs. Emits
 //   `data-live="true"` and, with `compress`, `data-compress` on the stack.
 //
+// A SITE SETS THESE ONCE. Every page of a site places its stack the same way,
+// so the intended use is a configured stack defined in one place and handed to
+// every caller — `#let site-stack = stack.with(..)`, then `site-stack(..)` for
+// a hand-built stack and `contents.with(stack: site-stack)` for a page's own.
+//
 // EVERY HAT IS STICKY AT BOTH ENDS. Its `top` is the summed height of the hats
 // before it and its `bottom` of those after, so earlier pages' hats pile at
 // the top of the scroller and later pages' at the bottom. Both are pure
@@ -594,26 +659,36 @@
 // here as counts (see `frame`'s `place`) and `contents.css` multiplies them
 // out. Measured in `docs/spikes/contents-stack/`: it only works because every
 // hat is a direct child of the scroller.
+// Named arguments `stack` took before 0.2.1, with what replaced each.
+#let _STACK-RENAMED = (
+  follow: "`scroll: \"free\"` for `follow: false`",
+  bar-icon: "`bar: (label: .., icon: ..)`",
+)
+
 #let stack(
   ..panels,
   side: right,
-  compress: none,
-  follow: true,
-  scroll: true,
-  focal: 0.33,
-  live: false,
-  reserve: "body",
   breakpoint: "64rem",
+  reserve: auto,
   offset-selector: none,
   align-selector: none,
   wrap: none,
-  aria-label: "Contents",
-  bar: none,
-  bar-icon: none,
-  joined: false,
-  strips: "bar",
+  scroll: "follow",
+  focal: 0.33,
   fit: false,
+  bar: none,
+  joined: false,
+  compress: none,
+  strips: "bar",
+  aria-label: "Contents",
+  live: false,
 ) = {
+  for (old, new) in _STACK-RENAMED {
+    assert(
+      old not in panels.named(),
+      message: "@rheo/contents-panel: `stack`'s `" + old + "` is gone; use " + new,
+    )
+  }
   assert(type(fit) == bool, message: "@rheo/contents-panel: `fit` must be true or false — got " + repr(fit))
   assert(
     strips in ("bar", "row"),
@@ -637,20 +712,34 @@
     message: "@rheo/contents-panel: `wrap` must be none or a function — got " + repr(wrap),
   )
   assert(
-    wrap == none or reserve == none,
+    wrap == none or reserve in (auto, none),
     message: "@rheo/contents-panel: `wrap` and `reserve` cannot be combined — a wrapped "
-      + "stack is in the flow and reserves nothing; pass `reserve: none`",
+      + "stack is in the flow and reserves nothing",
   )
+  assert(
+    breakpoint != none or reserve in (auto, none),
+    message: "@rheo/contents-panel: `reserve` is width-keyed, so under `breakpoint: none` "
+      + "the project reserves the column itself",
+  )
+  let reserve = if reserve != auto { reserve } else if wrap == none and breakpoint != none { "body" }
   assert(
     compress == none or (type(compress) == int and compress >= 0),
     message: "@rheo/contents-panel: `compress` must be none or a non-negative int — got " + repr(compress),
   )
-  assert(type(scroll) == bool, message: "@rheo/contents-panel: `scroll` must be true or false — got " + repr(scroll))
   assert(
-    bar-icon == none or bar != none,
-    message: "@rheo/contents-panel: `bar-icon` needs a `bar` label to sit beside",
+    scroll in ("follow", "free", "none"),
+    message: "@rheo/contents-panel: `scroll` must be \"follow\", \"free\" or \"none\" — got " + repr(scroll),
   )
-  assert(type(follow) == bool, message: "@rheo/contents-panel: `follow` must be true or false — got " + repr(follow))
+  // `bar` as one value: its label alone, or the label and an icon.
+  let (bar, bar-icon) = if type(bar) == dictionary {
+    assert(
+      "label" in bar and bar.keys().all(k => k in ("label", "icon")),
+      message: "@rheo/contents-panel: `bar` as a dictionary is `(label: .., icon: ..)` — got " + repr(bar),
+    )
+    (bar.label, bar.at("icon", default: none))
+  } else {
+    (bar, none)
+  }
   assert(type(live) == bool, message: "@rheo/contents-panel: `live` must be true or false — got " + repr(live))
   assert(
     type(focal) in (int, float) and focal >= 0 and focal <= 1,
@@ -754,8 +843,10 @@
   // `contents.css` drops a stack carrying this back into the flow.
   if wrap != none { attrs.insert("data-rheo-panel-wrapped", "wrapped") }
   // Read by `contents.js`'s follow loop. Only the non-defaults are written.
-  if not follow { attrs.insert("data-follow", "false") }
-  if not scroll { attrs.insert("data-scroll", "false") }
+  // `"none"` writes only `data-scroll`: the script never follows in a stack
+  // that does not scroll, so a second attribute would say nothing new.
+  if scroll == "free" { attrs.insert("data-follow", "false") }
+  if scroll == "none" { attrs.insert("data-scroll", "false") }
   if bar != none { attrs.insert("data-bar", "true") }
   if joined { attrs.insert("data-joined", "true") }
   if strips == "row" { attrs.insert("data-strips", "row") }
@@ -842,7 +933,28 @@
 }
 
 // ---- The show rule -------------------------------------------------------
-
+//
+// `contents` does the two things only a show rule over the page CAN do: it
+// finds the page's own sections, and it stamps an anchor before each one for
+// its row to link to. Then it hands the page's panel to `stack`.
+//
+// It does NOT take the stack's arguments. Where the stack sits and how it
+// behaves are the business of `stack:`, a function from this page's panel to
+// the finished stack — `stack` itself by default, or a configured one:
+//
+//     #let site-stack = stack.with(breakpoint: none, offset-selector: ".site-header")
+//     #show: contents.with(stack: site-stack)
+//
+// Other panels go in the same function, around the page's own:
+//
+//     #show: contents.with(stack: own => site-stack(..before, own, ..after))
+//
+// A page whose rows are DATA rather than its own sections has nothing for this
+// function to find, and draws them with `stack(panel(entries: .., progress:
+// true))` directly.
+//
+// THE PAGE'S OWN SECTIONS:
+//
 // `title` — the box's own header text, or `auto` for the document's own title
 //   (`set document(title: ..)`), which is what the page is called and so what
 //   the panel describing it should be called too. Falls back to "contents"
@@ -876,8 +988,8 @@
 // `depth-of` — entry -> integer rung. `auto` uses `entry-depth`.
 // `levels` — entry depths to include, outermost first, or `auto`.
 //
-//   `auto` (the default) takes the TWO SHALLOWEST DEPTHS THE PAGE ACTUALLY
-//   USES. A fixed `(1, 2)` was the first design and is wrong for a large class
+//   `auto` (the default) takes EVERY DEPTH THE PAGE ACTUALLY USES, each one a
+//   level of the tree. A fixed `(1, 2)` was the first design and is wrong for a large class
 //   of real vertebrae: a project whose template supplies the page title
 //   typically starts its sections at `==`, never using `=` at all. MEASURED
 //   against waterline's weeknotes, where every section is a `==` — with a fixed
@@ -891,126 +1003,73 @@
 //   An explicit list is still honoured, and is also normalised against the
 //   depths present: passing `(1, 2)` to that same weeknote yields the same
 //   result `auto` does rather than reinstating the bug.
-// `entries` — `auto` (the default) queries the page for its own sections. An
-//   array of entries (see `panel`) replaces the query: no anchors are emitted,
-//   since the caller's targets already exist.
-// `numbered` — draw `1`/`1.1` numbers beside each row.
-// `number-of` — entry -> the row's number, a string or content. `auto` draws
-//   the package's own counting, as `numbered:` says. A function is called on
-//   the same element `title-of` receives and its result fills the number
-//   column WHATEVER `numbered:` is, so a caller whose entries already carry
+// `numbered` — the number drawn beside each row: `true` (the default) for the
+//   package's own counting (`1`, `1.1`, …, over the tracked levels), `false`
+//   for none, or a function from an entry to its number, a string or content.
+//   The function receives the resolved entry, `(title, depth, loc)` with
+//   `depth` as `depth-of` read it, so a caller whose sections already carry
 //   their own numbers (a book's `2.1`) can put them where the rows line up
 //   rather than baking them into the label.
-// `top` — draw the jump-to-top arrow in the box header.
-// `breakpoint` — a CSS length, or `none`. BELOW this viewport width the panel
-//   drops out of its pinned column and into the flow above the content: a
-//   rail beside the text has nowhere to sit on a phone. Below it too, a tap
-//   on a FOLDED panel's hat opens that panel's rows in place instead of
-//   following the hat's link; a tap on an open hat follows it. Emits
-//   `data-breakpoint`.
 //
-//   `none` emits no width-keyed CSS at all and hands the whole responsive
-//   decision to the project's own stylesheet — including `reserve:`, which is
-//   width-keyed too. Worth doing wherever the project ALSO has its own rules
-//   at the same width (a two-column layout, say), because the breakpoint
-//   cannot be a custom property and would otherwise be written twice with
-//   nothing keeping the two copies in step.
-//   This is a Typst parameter and not a CSS variable because A CUSTOM PROPERTY
-//   CANNOT BE USED IN AN `@media` QUERY — `@media (max-width: var(--x))` does
-//   not work in any browser. So the breakpoint rule is the one rule this
-//   package emits per page instead of shipping in `contents.css`; keeping it
-//   out of the stylesheet also means an author-set breakpoint has no default
-//   rule at another width left over to fight with.
-// `side` — which edge the stack is pinned to, `right` (the default) or
-//   `left`. It mirrors the frame of every panel in the stack (see
-//   `contents.css`'s `side: left` block) AND picks the side `reserve:` pads,
-//   so the room made for the box is on the side the box is actually on.
-//   Stated once, in other words, rather than once in Typst and again in the
-//   project's stylesheet.
+// THE PAGE'S OWN PANEL — see `panel`:
 //
-// THESE PLACEMENT ARGUMENTS — `breakpoint`, `side`, `reserve`,
-// `offset-selector`, `align-selector`, `wrap` — ARE `stack`'S, and `contents`
-// passes them through unchanged.
-// `reserve` — a CSS selector to pad on the side the panel is on, so the page's
-//   own content stays clear of the box. `"body"` by default, and `none` to opt
-//   out for a project whose layout already leaves a wide enough margin there.
-//   The box is `position: fixed` (see the long comment further down on why
-//   it cannot be a column in a flex row), so it takes no space in the flow
-//   and something has to make room for it.
+// `top` — draw the jump-to-top arrow in the hat.
+// `state` / `open` / `fold` — its state is `"current"` unless the caller says
+//   otherwise, since a page is what the reader is reading.
 //
-//   THE PADDING IS THE BOX'S ROOM, AND THE BOX IS SEATED IN IT. It is the
-//   panel's width plus ONE `--rheo-panel-gap`, and `contents.js` places the box
-//   a gap beyond the element's content edge, so the box ends flush with the
-//   element's outer edge. An element that centres itself (`max-width` and
-//   `margin: auto`) therefore centres text and box as one group, which is the
-//   reference design's layout, without this package knowing the column's width.
-// `offset-selector` — optional CSS selector for the project's own sticky
-//   header. When given, the script measures that element, pins the box flush
-//   beneath it, and scrolls a clicked section to just below it. When `none`,
-//   `--rheo-panel-top` is used as-is.
-// `align-selector` — optional CSS selector for something the panel should line
-//   up with BEFORE the reader has scrolled, typically the first section's own
-//   header. The script takes whichever of this and the sticky-header offset is
-//   lower on the page, so the panel starts level with that element and then
-//   rises with it until it pins under the header — which is what `position:
-//   sticky` would do if the panel could be a column, and it cannot (see
-//   below).
-// `wrap` — a function applied to the finished stack (the aside) before it is
-//   emitted, so a caller can place it in a container of its own choosing
-//   instead of the package pinning it with `position: fixed`. When given, the
-//   stack carries `data-rheo-panel-wrapped` and the CSS drops it back into the
-//   flow, since its container now decides where it sits.
-// `state` / `open` / `fold` — this page's own panel's, see `panel`. Its state
-//   is `"current"` unless the caller says otherwise, since a page is what the
-//   reader is reading.
-// `compress` / `follow` / `scroll` / `focal` / `live` / `bar` / `bar-icon` / `joined` / `strips` / `fit` — the
-//   stack's, see `stack`.
-// `before` / `after` — other panels (`panel(..)`, `frame(..)`) to stack above
-//   and below this page's own, in order. `contents` draws its own panel and
-//   then `stack(..before, own, ..after, ..)`, passing every placement argument
-//   above straight through, so a call with neither draws a stack of one, which
-//   looks as a 0.1.1 panel did.
+// WHERE IT GOES:
+//
+// `stack` — a function taking this page's panel (or `none`, for a page with
+//   no sections) and returning the stack to draw; see above. `stack` by
+//   default, so a call with no arguments draws a stack of one with every
+//   placement default.
+#let _CONTENTS-MOVED = (
+  "entries": "draw rows given as data with `stack(panel(entries: .., progress: true))`",
+  "before": "pass `stack: own => stack(..before, own, ..after)`",
+  "after": "pass `stack: own => stack(..before, own, ..after)`",
+  "number-of": "pass the function as `numbered:`",
+)
+
 #let contents(
-  before: (),
-  after: (),
-  state: "current",
-  open: auto,
-  fold: none,
-  compress: none,
-  follow: true,
-  scroll: true,
-  focal: 0.33,
-  live: false,
-  bar: none,
-  bar-icon: none,
-  joined: false,
-  strips: "bar",
-  fit: false,
   title: auto,
   separator: heading.where(outlined: true),
   title-of: auto,
   depth-of: auto,
   levels: auto,
-  entries: auto,
   numbered: true,
-  number-of: auto,
   top: true,
-  breakpoint: "64rem",
-  side: right,
-  reserve: "body",
-  offset-selector: none,
-  align-selector: none,
-  wrap: none,
-  doc,
+  state: "current",
+  open: auto,
+  fold: none,
+  stack: stack,
+  ..rest,
 ) = {
+  // `..rest` is there to name what moved, rather than leave Typst's bare
+  // "unexpected argument". Every placement argument `contents` used to pass
+  // through now belongs to `stack:`.
+  for k in rest.named().keys() {
+    let why = _CONTENTS-MOVED.at(k, default: none)
+    assert(
+      false,
+      message: "@rheo/contents-panel: `contents` takes no `" + k + "` — "
+        + if why != none { why } else {
+          "placement and behaviour are the stack's, so pass `stack: stack.with(" + k + ": ..)`"
+        },
+    )
+  }
   assert(
-    entries == auto or type(entries) == array,
-    message: "@rheo/contents-panel: `entries` must be `auto` or an array — got " + repr(entries),
+    rest.pos().len() == 1,
+    message: "@rheo/contents-panel: `contents` is a show rule: `#show: contents.with(..)`",
+  )
+  let doc = rest.pos().first()
+  assert(
+    type(stack) == function,
+    message: "@rheo/contents-panel: `stack` must be a function from the page's panel to a stack — got "
+      + repr(stack),
   )
   assert(
-    type(before) == array and type(after) == array,
-    message: "@rheo/contents-panel: `before` and `after` must be arrays of panels — got "
-      + repr(before) + " and " + repr(after),
+    type(numbered) == bool or type(numbered) == function,
+    message: "@rheo/contents-panel: `numbered` must be true, false or a function — got " + repr(numbered),
   )
 
   // ---- Which headings are on THIS output page --------------------------
@@ -1090,7 +1149,7 @@
   // again per heading rather than being computed once and captured: the value
   // it needs is only correct inside the brackets, and the show rule is the only
   // thing here that runs there.
-  let body = if entries != auto { doc } else {
+  let body = {
     show anchor-on: it => {
       context {
         let r = resolve()
@@ -1103,32 +1162,6 @@
     }
     doc
   }
-
-  // The page's own panel, drawn by `panel`, inside a stack drawn by `stack`.
-  // Nothing about the hat, the rules, the arrow or where the stack sits is
-  // decided here — this function turns the page's own entries into the entry
-  // shape and hands the rest over.
-  let stack-of(own) = stack(
-    ..before,
-    own,
-    ..after,
-    side: side,
-    compress: compress,
-    follow: follow,
-    scroll: scroll,
-    focal: focal,
-    live: live,
-    bar: bar,
-    bar-icon: bar-icon,
-    joined: joined,
-    strips: strips,
-    fit: fit,
-    reserve: reserve,
-    breakpoint: breakpoint,
-    offset-selector: offset-selector,
-    align-selector: align-selector,
-    wrap: wrap,
-  )
 
   // ---- Why `doc` is NOT wrapped in anything -----------------------------
   //
@@ -1161,36 +1194,29 @@
       region.step()
       // Inside the brackets, so `resolve()` sees this page.
       context {
-        let list = if entries == auto {
-          let r = resolve()
-          let nums = _numbers(r.all, r.levels)
-          r.all.enumerate().map(((i, h)) => {
-            let number = if number-of != auto {
-              number-of(h)
-            } else if numbered {
-              nums.at(i)
-            }
-            (
-              title: h.title,
-              target: "#" + r.ids.at(i),
-              depth: r.levels.position(l => l == h.depth) + 1,
-              number: number,
-              id: r.ids.at(i),
-            )
-          })
-        } else {
-          entries
-        }
+        let r = resolve()
+        let nums = _numbers(r.all, r.levels)
+        let list = r.all.enumerate().map(((i, h)) => (
+          title: h.title,
+          target: "#" + r.ids.at(i),
+          depth: r.levels.position(l => l == h.depth) + 1,
+          number: if type(numbered) == function { numbered(h) } else if numbered { nums.at(i) },
+          id: r.ids.at(i),
+        ))
         let heading-text = if title == auto {
           let t = document.title
           if t == none { "contents" } else { t }
         } else {
           title
         }
+        // The page's own panel, drawn by `panel`, inside the stack `stack:`
+        // draws. Nothing about where it sits is decided here.
+        //
         // An empty page has no panel of its own (`panel` returns `none` below
-        // one entry), and a stack with nothing else in it emits nothing at
+        // one entry); `stack` still gets called with it, so a stack of other
+        // panels still draws, and a stack with nothing in it emits nothing at
         // all rather than an empty box.
-        stack-of(panel(
+        stack(panel(
           entries: list,
           title: heading-text,
           top: top,
@@ -1202,7 +1228,7 @@
           // theme; `rookery:` adds the class `contents.css` maps them under.
           rookery: rookery,
           // The page-progress track is this panel's hat, and no other's.
-          page: true,
+          progress: true,
         ))
       }
       body

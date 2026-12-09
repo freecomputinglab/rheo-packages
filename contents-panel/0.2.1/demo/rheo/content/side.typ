@@ -14,9 +14,9 @@
 // as they do on every other page, because the side of the page is not a text
 // direction. See `contents.css`'s `side: left` block.
 #set document(title: "On the left")
-#import "@rheo/contents-panel:0.2.1": contents
+#import "@rheo/contents-panel:0.2.1": contents, stack
 
-#show: contents.with(side: left)
+#show: contents.with(stack: stack.with(side: left))
 
 = A panel on the left
 

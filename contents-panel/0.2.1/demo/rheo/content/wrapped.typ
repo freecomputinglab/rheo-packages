@@ -5,15 +5,14 @@
 // as they do on every other page — only where the panel sits changes, not
 // what it lists.
 //
-// `reserve: none` goes with it: a wrapped panel is in the flow and reserves
-// no room in the page's own content, so passing both is refused (see
-// `src/lib.typ`'s assertion).
+// A wrapped panel is in the flow and reserves no room in the page's own
+// content, so `reserve`'s `auto` resolves to none here and an explicit
+// selector is refused (see `src/lib.typ`'s assertion).
 #set document(title: "Wrapped")
-#import "@rheo/contents-panel:0.2.1": contents
+#import "@rheo/contents-panel:0.2.1": contents, stack
 
 #show: contents.with(
-  wrap: body => html.elem("div", attrs: (class: "demo-wrap"), body),
-  reserve: none,
+  stack: stack.with(wrap: body => html.elem("div", attrs: (class: "demo-wrap"), body)),
 )
 
 = A panel in its own container

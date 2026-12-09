@@ -14,7 +14,7 @@
   panel(
     title: [One],
     href: <c1>,
-    page: true,
+    progress: true,
     fold: 2,
     entries: (
       (title: [One], target: <c1>, depth: 1, number: "1"),

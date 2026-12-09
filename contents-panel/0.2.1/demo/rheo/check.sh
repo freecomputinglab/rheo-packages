@@ -210,7 +210,7 @@ if "side.html" in pages:
 #     for — the box's shape around prose a page hands it. Two ways for that to
 #     regress, and both compile clean: the frame comes out carrying the list's
 #     classes anyway (styled by rules meant for rows it has not got, and picked
-#     up by a script with nothing to do to it), or `cap-text` does not reach the
+#     up by a script with nothing to do to it), or `title` does not reach the
 #     hat and the panel is a bordered block with no name on it.
 fh = read("frame.html")
 if fh is not None:
@@ -223,7 +223,7 @@ if fh is not None:
         if n != 1:
             fail(f"frame.html: expected exactly one {what}, found {n}")
     if not re.search(r'<span class="rheo-panel-title">about the author</span>', fh):
-        fail("frame.html: `cap-text` did not reach the hat's title")
+        fail("frame.html: `title` did not reach the hat's title")
     for gone in (
         "rheo-contents-hat",
         "rheo-contents-box",
@@ -262,7 +262,7 @@ for _name, _h in [(n, p["html"]) for n, p in pages.items()] + (
     if "data-rheo-panel-wrapped" in _h:
         fail(f"{_name}: carries data-rheo-panel-wrapped without wrap:")
 
-# 6h. THE STACK. `stack.html` passes `before:` and `after:`, so its one stack
+# 6h. THE STACK. `stack.html` passes `stack:` with panels around its own, so its one stack
 #     holds three panels: "Earlier" (another page's entries), the page's own,
 #     and "Later" (a hat and no rows). `frame-stack.html` stacks two frames.
 #
@@ -443,7 +443,7 @@ if ob is not None:
         if h is not None and ("data-live" in h or "data-open" in h):
             fail(f"{page}: a stack that is not live carries live markup")
 
-# 6l. `scroll: false`, on still.html: the stack carries data-scroll="false" and
+# 6l. `scroll: "none"`, on still.html: the stack carries data-scroll="false" and
 #     no other page does.
 st = read("still.html")
 if st is not None:
@@ -587,15 +587,14 @@ if "sections.html" in pages:
     if p["nums"] != ["1", "2", "3"]:
         fail(f"sections.html: flat entries should number 1,2,3 — got {p['nums']}")
 
-# 9b. `number-of:` ON numbers.html. The caller's function supplies each row's
-#     number even though the page passes `numbered: false`, which alone would
-#     leave the column empty; the package's own `1`/`1.1` must not appear.
+# 9b. `numbered:` AS A FUNCTION ON numbers.html. The caller's function
+#     supplies each row's number; the package's own `1`/`1.1` must not appear.
 if "numbers.html" in pages:
     p = pages["numbers.html"]
     if p["nums"] != ["7", "7.1"]:
         fail(f"numbers.html: rows should carry the caller's numbers 7, 7.1 — got {p['nums']}")
 
-# 9c. `entries:` ON entries.html. The rows are supplied, not queried: "One a"
+# 9c. ROWS AS DATA ON entries.html. The rows are supplied, not queried: "One a"
 #     nests under "One", "Deep" said depth 4 and must sit exactly one level
 #     below "Alpha elsewhere", that row's label target resolves across pages to
 #     `entries-target.html#<id>`, and no anchor is emitted since the targets
@@ -986,7 +985,7 @@ else
   note "one-book.html: chromium not on PATH — live panels not checked"
 fi
 
-# 16. A STACK THAT DOES NOT SCROLL, on still.html (`scroll: false`,
+# 16. A STACK THAT DOES NOT SCROLL, on still.html (`scroll: "none"`,
 #     `compress: 0`), through `stack-test.js` as in 15. Scrolled into chapter
 #     Two: Two is current and open, every other hat is a strip, read and unread
 #     strips have the same computed background, and the scroller never
@@ -1057,12 +1056,12 @@ for sr in S["stripRows"]:
         chk(sr["href"] is not None, f"row strip {sr['label']}: title holds no <a href>")
     chk(sr["cssHeight"] is not None and abs(sr["height"] - sr["cssHeight"]) <= 1, f"row strip {sr['label']}: height {sr['height']} vs variable {sr['cssHeight']}")
 if not bad:
-    print("  still.html: scroll: false stack, Two current and open, the rest titled row strips, scroller never scrolled")
+    print("  still.html: scroll: none stack, Two current and open, the rest titled row strips, scroller never scrolled")
 sys.exit(1 if bad else 0)
 PY
   fi
 else
-  note "still.html: chromium not on PATH — scroll: false not checked"
+  note "still.html: chromium not on PATH — scroll: none not checked"
 fi
 
 # 17. CHAPTER FOLD ARROWS. Statically, on book-2.html: every hat whose body
@@ -1188,7 +1187,7 @@ else
 fi
 
 # 18. FITTING A SHORT WINDOW, on fit.html (`fit: true`, `strips: "row"`,
-#     `scroll: false`), through `stack-test.js` under `?test=fit`, as in 14-17.
+#     `scroll: "none"`), through `stack-test.js` under `?test=fit`, as in 14-17.
 #     Statically: fit.html opts in with `data-fit="true"` and still.html, which
 #     does not, carries no `data-fit` at all. At 1440x400, scrolled into chapter
 #     Two: the fit level is 2 or deeper, the stack fits its budget, neither the
@@ -1198,7 +1197,7 @@ fi
 #     inside it is a sliver, and once fitted the frame loop goes idle (at
 #     most 5 frames in a second at rest). At 1440x250 the stack cannot fit at any level, so
 #     it scrolls: `data-fit-scroll="true"` and the scroller's `overflow-y` auto,
-#     despite `scroll: false`.
+#     despite `scroll: "none"`.
 python3 - "$H" <<'PY' || fail=1
 import os, sys
 H = sys.argv[1]
@@ -1250,7 +1249,7 @@ if height == 250:
     chk(S["fitScroll"], f"a stack that cannot fit should fall back to scrolling: {S}")
     chk(S["overflowY"] == "auto", f"the fallback scroller's overflow-y is {S['overflowY']}, not auto")
     if not bad:
-        print(f"  fit.html at 1440x250: no level fits ({S['scrollHeight']}px > {S['budget']}px), so the stack scrolls despite scroll: false")
+        print(f"  fit.html at 1440x250: no level fits ({S['scrollHeight']}px > {S['budget']}px), so the stack scrolls despite scroll: \"none\"")
     sys.exit(1 if bad else 0)
 chk(S["fitLevel"] is not None and S["fitLevel"] >= 2, f"fit level {S['fitLevel']}, expected 2 or deeper")
 chk(not S["fitScroll"], f"the stack should fit without scrolling: {S}")

@@ -1,5 +1,5 @@
 // A STACK THAT DOES NOT SCROLL: the one-page book of `one-book.typ` with
-// `scroll: false` and `compress: 0`, so every hat but the current one is a grey
+// `scroll: "none"` and `compress: 0`, so every hat but the current one is a grey
 // strip, and the stack is as tall as its content. Copy of that page otherwise.
 // `check.sh` asserts on `still.html`, statically and through `stack-test.js` in
 // headless Chromium.
@@ -10,7 +10,7 @@
   panel(
     title: [One],
     href: <s1>,
-    page: true,
+    progress: true,
     fold: 2,
     entries: (
       (title: [One], target: <s1>, depth: 1, number: "1"),
@@ -62,9 +62,8 @@
   panel(title: [End], min-entries: 0),
   compress: 0,
   live: true,
-  scroll: false,
-  bar: [contents],
-  bar-icon: ">_",
+  scroll: "none",
+  bar: (label: [contents], icon: ">_"),
   joined: true,
   strips: "row",
 )
