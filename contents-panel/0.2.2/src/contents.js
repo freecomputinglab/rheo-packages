@@ -395,7 +395,7 @@
           // The reader's fold, from the hat's arrow: true, false, or null
           // until they choose. It outranks `forced` and the current index, as
           // a row's `manual` does: an open until the page is left, a close
-          // until the page next scrolls (`unfoldOnScroll`).
+          // until the reader reaches another section (`releaseCloses`).
           manual: null,
           // Whether the build drew it open, for a static stack to go back to.
           builtOpen: (body || hat) !== null && !(body || hat).classList.contains("rheo-panel-folded"),
@@ -511,8 +511,8 @@
     // open if it is on the ACTIVE PATH (a strict ancestor of the active row —
     // the active row's own children stay closed), and a reader's toggle
     // overrides both: an open until the page is left, a close only until the
-    // page next scrolls, so a row folded out of the way opens again once the
-    // reader moves on through it. Nothing is stored: a static site resets with
+    // active row changes, so a row folded out of the way stays folded while
+    // the reader reads on, and opens again once they reach another section. Nothing is stored: a static site resets with
     // each page, which is the "until they leave" behaviour.
     //
     // A newly active path opens in the same frame; the old one closes
@@ -570,16 +570,25 @@
       return pending;
     }
 
-    // A FOLD LASTS UNTIL THE PAGE SCROLLS. A row or panel the reader closed by
-    // its arrow goes back to what the reading position asks for as soon as the
-    // page itself moves; one they opened stays open. Scrolling the stack does
-    // not count, only the page. Runs before `update`, which then opens the
-    // active path as usual.
-    function unfoldOnScroll(now) {
+    // A FOLD LASTS UNTIL THE READER REACHES ANOTHER SECTION. A row or panel
+    // the reader closed by its arrow goes back to what the reading position
+    // asks for once the active row changes (or a live stack switches panels);
+    // one they opened stays open. `update` calls this where it notices the
+    // change, before it opens the new path.
+    //
+    // Not on any page scroll, which 0.2.2 first shipped: a row folded out of
+    // the way came back on the next wheel tick, and a fold in the page's flow
+    // undid itself, because the browser's scroll anchoring shifted `scrollY`
+    // to absorb the fold and the loop read that as the reader scrolling. A
+    // shift of a few pixels does not move the active row; reaching a section
+    // does.
+    function releaseCloses(now, switching) {
       for (const f of folds.values()) if (f.manual === false) f.manual = null;
       const closed = allPanels.filter((p) => p.manual === false);
       if (closed.length === 0) return;
       for (const p of closed) p.manual = null;
+      // A switch about to happen redraws every panel itself.
+      if (switching) return;
       if (live && currentPanel >= 0) return switchTo(currentPanel, now);
       for (const p of closed) {
         for (const el of [p.hat, p.body]) if (el) el.classList.toggle("rheo-panel-folded", !p.builtOpen);
@@ -839,6 +848,7 @@
         activeRow = row;
         const early = !switching || (row !== null && row.getClientRects().length > 0);
         if (!paused && early) measure(row);
+        releaseCloses(now, switching);
         if (switching) {
           switchTo(cur, now);
           if (!paused && !early) measure(row);
@@ -880,10 +890,7 @@
       const y = window.scrollY;
       const scrolled = y !== lastY;
       if (scrolled) {
-        if (lastY !== null) {
-          paused = false;
-          unfoldOnScroll(now);
-        }
+        if (lastY !== null) paused = false;
         lastY = y;
       }
       if (scrolled || dirty) update(now);
@@ -1022,7 +1029,7 @@
     // flips the panel and records the reader's choice in `p.manual`, which
     // `switchTo` honours, so a chapter opened by hand stays open while the
     // reader scrolls through another. A chapter closed by hand stays closed
-    // only until the page next scrolls. Closing puts the hat back as a strip
+    // only until the reader reaches another section. Closing puts the hat back as a strip
     // only where the stack would draw one: where the current switch places it
     // on a live stack, where the build drew it on a static one.
     allPanels.forEach((p, i) => {

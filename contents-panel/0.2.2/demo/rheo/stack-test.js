@@ -167,12 +167,37 @@
         button.click();
         await sleep(400);
         fold.closed = look();
-        // A close lasts only until the page next scrolls: the current panel,
-        // folded by its arrow, opens again on a small scroll.
+        // A close lasts until the reader reaches another section, not until
+        // the page merely moves. A NUDGE of a few pixels, which leaves the
+        // active row where it was, stands in for every page shift the reader
+        // did not make (scroll anchoring absorbing a fold, an image loading
+        // above): a row closed by its arrow and the current panel closed by
+        // its arrow both stay closed through one. Then the page is scrolled
+        // onto the current panel's NEXT row's heading, and the panel opens
+        // again.
+        const activeLabel = () => {
+          const a = [...scroller.querySelectorAll(".rheo-contents-link.active")];
+          return a.length ? a[a.length - 1].textContent.trim() : null;
+        };
+        const nudge = () => go(scrollY >= 3 ? scrollY - 3 : scrollY + 3);
         const cur = scroller.querySelector(':scope > .rheo-panel-header[data-state="current"]:not(.rheo-panel-folded)');
         const curButton = cur && cur.querySelector(":scope > .rheo-panel-toggle");
         if (curButton) {
           const curBody = scroller.querySelector(`:scope > .rheo-panel-body[data-panel="${cur.dataset.panel}"]`);
+          const openRow = [...curBody.querySelectorAll(".rheo-contents-item.rheo-contents-open")]
+            .find((li) => li.querySelector(":scope > .rheo-contents-toggle"));
+          if (openRow) {
+            openRow.querySelector(":scope > .rheo-contents-toggle").click();
+            await sleep(400);
+            const before = activeLabel();
+            await nudge();
+            fold.rowNudged = {
+              closed: openRow.classList.contains("rheo-contents-closed"),
+              sameRow: activeLabel() === before,
+            };
+            openRow.querySelector(":scope > .rheo-contents-toggle").click();
+            await sleep(400);
+          }
           const state = () => ({
             folded: cur.classList.contains("rheo-panel-folded"),
             visible: getComputedStyle(curBody).display !== "none" && curBody.getBoundingClientRect().height > 0,
@@ -182,8 +207,18 @@
           curButton.click();
           await sleep(400);
           fold.ownClosed = state();
-          await go(scrollY > 40 ? scrollY - 40 : scrollY + 40);
-          fold.ownScrolled = state();
+          const before = activeLabel();
+          await nudge();
+          fold.ownNudged = { ...state(), sameRow: activeLabel() === before };
+          const links = [...curBody.querySelectorAll(".rheo-contents-link")];
+          const at = links.findIndex((l) => l.classList.contains("active"));
+          const next = links.slice(at + 1).map((l) => (l.querySelector("a") || l).getAttribute("href") || "")
+            .filter((h) => h.startsWith("#")).map((h) => document.getElementById(decodeURIComponent(h.slice(1))))
+            .find((el) => el);
+          if (next) {
+            await go(next.getBoundingClientRect().top + scrollY - 20);
+            fold.ownScrolled = { ...state(), moved: activeLabel() !== before };
+          }
         }
       }
       const pre = document.createElement("pre");
