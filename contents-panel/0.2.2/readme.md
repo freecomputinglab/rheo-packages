@@ -262,8 +262,8 @@ body, as siblings, both carrying `data-panel="<index>"`, with no element for
 the panel itself. That is deliberate. A stack pins each hat to the
 top or bottom edge of its scroller with `position: sticky`, so the hats of
 earlier panels pile at the top and later ones at the bottom, and a sticky
-element is clamped inside its parent: measured in
-`docs/spikes/contents-stack/`, hats inside a per-panel box float mid-stack.
+element is clamped inside its parent: measured, hats inside a per-panel box
+float mid-stack.
 `display: contents` on a wrapper would also work, and was not taken for its
 accessibility quirks.
 
