@@ -27,6 +27,10 @@ from `@rheo/rookery`'s `ideas(tags:)`; see `feeds/0.1.1/readme.md`,
 - All packages: `just build` at the repo root (walks every nested `Justfile`).
 - There is no separate linter. "Lint" = the package builds and its demo/test
   project compiles with `rheo compile`.
+- Every devShell sets `npm_config_manage_package_manager_versions=false`. Without it,
+  pnpm reads `packageManager: pnpm@10.21.0` from `package.json`, downloads that
+  generic-linux binary, and NixOS cannot run it. Outside a devShell, export the
+  variable by hand before `just build`.
 
 ## Local development against a live rheo project
 
