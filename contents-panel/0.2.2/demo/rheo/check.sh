@@ -1074,8 +1074,10 @@ fi
 #       folded hat's arrow lays its body out; scrolling (onto chapter Two on
 #       the live page, which makes Two current) leaves it open; clicking the
 #       arrow again hides the body. The arrow's `aria-expanded` follows.
-#       Then the current panel, folded by its arrow, opens again on the next
-#       scroll of the page: a reader's close lasts only until then.
+#       Then a row and the current panel, each folded by its arrow, stay
+#       folded through a 3px nudge of the page, and the panel opens again once
+#       the page is scrolled onto its next row: a reader's close lasts until
+#       they reach another section, not until the page merely moves.
 #     - still.html (`strips: "row"`): every row strip's arrow is shown, sits
 #       inside the strip, right of its title, and the strip keeps its height.
 python3 - "$H" <<'PY' || fail=1
@@ -1181,11 +1183,20 @@ chk("ownClosed" in F, "no open current panel with an arrow to fold")
 if "ownClosed" in F:
     O = F["ownLabel"]
     chk(F["ownClosed"]["folded"] and not F["ownClosed"]["visible"], f"clicking current {O}'s arrow should fold it: {F['ownClosed']}")
-    chk(not F["ownScrolled"]["folded"] and F["ownScrolled"]["visible"] and F["ownScrolled"]["expanded"] == "true", f"current {O}, folded by its arrow, should open again on scroll: {F['ownScrolled']}")
+    N = F["ownNudged"]
+    chk(not N["sameRow"] or (N["folded"] and not N["visible"]), f"current {O}, folded by its arrow, should stay folded through a nudge of the page: {N}")
+    chk("ownScrolled" in F, f"current {O} has no next row on this page to scroll onto")
+    if "ownScrolled" in F:
+        S = F["ownScrolled"]
+        chk(S["moved"], f"scrolling onto current {O}'s next row should change the active row: {S}")
+        chk(not S["folded"] and S["visible"] and S["expanded"] == "true", f"current {O}, folded by its arrow, should open again once the reader reaches another section: {S}")
+if "rowNudged" in F:
+    R = F["rowNudged"]
+    chk(not R["sameRow"] or R["closed"], f"a row closed by its arrow should stay closed through a nudge of the page: {R}")
 if not bad:
     print(f"  {page}: {L} unfolded by its arrow, stayed open"
           + (f" while {F['before']['current']} -> {F['scrolled']['current']}" if page == "one-book.html" else " through a scroll")
-          + ", folded again; the current panel folded by its arrow opened again on scroll")
+          + ", folded again; a row and the current panel folded by their arrows held through a nudge, and the panel opened again at the next section")
 sys.exit(1 if bad else 0)
 PY
   done

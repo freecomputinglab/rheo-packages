@@ -429,8 +429,10 @@ then, so a reader sitting on a section boundary does not make rows flap.
 **The manual toggle.** Every item with children has a
 `<button class="rheo-contents-toggle" aria-expanded=..>` at the end of its row.
 An item the reader opens stays open as the path moves on until the page is
-left. One they close stays closed, even on the path, only until the page next
-scrolls, and then follows the path again; nothing is stored. A panel's arrow
+left. One they close stays closed, even on the path, only until the reader
+reaches another section (the active row changes), and then follows the path
+again; nothing is stored. A page shift of a few pixels does not count, so a
+fold the browser absorbs by moving the page does not undo itself. A panel's arrow
 behaves the same way.
 
 Height animates with `interpolate-size: allow-keywords`, and where that is not
@@ -989,7 +991,7 @@ Nothing in 0.2.1 markup, styling or call sites has to change.
 
 | Change | What to do |
 | --- | --- |
-| A row or chapter the reader folds by its arrow stays folded only until the page next scrolls, then follows the reading position again; one they unfold still stays open until the page is left | Nothing |
+| A row or chapter the reader folds by its arrow stays folded only until the reader reaches another section, then follows the reading position again; one they unfold still stays open until the page is left | Nothing |
 
 ## Changes in 0.2.1
 
