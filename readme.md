@@ -1,3 +1,6 @@
+## This repository has been moved to https://tangled.org/fcl.ohrg.org/rheo/tree/main/packages
+Releases pre Rheo 0.7.0 rely on the releases in this repo.
+
 # Rheo packages
 
 A collection of [Rheo](https://rheo.ohrg.org) packages.
